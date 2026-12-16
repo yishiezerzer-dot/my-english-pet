@@ -8,13 +8,14 @@ import { useGame } from './store'
 import { DemoHand, Icon, ItemArt, Meter } from './ui'
 import { AdventureMenu } from './Play'
 
+const welcomed = new Set<string>(['bedroom'])
 const owned = (inv: Record<string, number>, it: Item) => !!it.free || (inv[it.id] || 0) > 0
 
 function ParentGate({ onOpen }: { onOpen: () => void }) {
   const [on, setOn] = useState(false); const t = useRef<number | undefined>(undefined)
   const start = () => { setOn(true); t.current = window.setTimeout(() => { setOn(false); onOpen() }, 2200) }
   const stop = () => { setOn(false); clearTimeout(t.current) }
-  return <button className={`btn round gate ${on ? 'holding' : ''}`} aria-label="parents (hold)" onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onContextMenu={(e) => e.preventDefault()}><Icon n="gear" /></button>
+  return <button className={`btn round gate ${on ? 'holding' : ''}`} aria-label="parents (hold)" onPointerDown={start} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onContextMenu={(e) => e.preventDefault()}><Icon n="gear" /></button>
 }
 
 export function Home({ onSession, onSolo, onParent, onSwitch }: { onSession: () => void; onSolo: (g: string) => void; onParent: () => void; onSwitch: () => void }) {
@@ -55,9 +56,14 @@ export function Home({ onSession, onSolo, onParent, onSwitch }: { onSession: () 
     if (room !== 'kitchen' || sleeping) { setWish(null); return }
     const foods = ITEMS.filter((i) => i.cat === 'food' && owned(pet.inv, i))
     const f = foods[Math.floor(Math.random() * foods.length)]
-    setWish(f.id); const t = setTimeout(() => sayEn(f.en), 900); return () => clearTimeout(t)
+    setWish(f.id); const t = setTimeout(() => sayEn(f.en), welcomed.has('kitchen:now') ? 2300 : 900); welcomed.delete('kitchen:now'); return () => clearTimeout(t)
   }, [room, sleeping]) // eslint-disable-line
-  useEffect(() => { const t = setTimeout(() => { if (room !== 'adventure') sayHe(`ברוכה הבאה ל${ROOMS.find((r) => r.id === room)!.he}.`) }, 300); return () => clearTimeout(t) }, [room])
+  // "welcome to the kitchen" only on the first visit to each room per launch (the home greeting covers the bedroom)
+  useEffect(() => {
+    if (room === 'adventure' || welcomed.has(room)) return
+    welcomed.add(room); if (room === 'kitchen') welcomed.add('kitchen:now')
+    const t = setTimeout(() => sayHe(`ברוכה הבאה ל${ROOMS.find((r) => r.id === room)!.he}.`), 300); return () => clearTimeout(t)
+  }, [room])
 
   const poke = () => { if (sleeping || busy.current) return; sfx('pop'); act('jump', 'laugh', 700); setHearts((h) => [...h, Date.now()]); setTimeout(() => setHearts((h) => h.slice(1)), 1200); if (Math.random() < 0.3) bump('fun', 2) }
   const stroke = (e: React.PointerEvent) => {
@@ -91,7 +97,7 @@ export function Home({ onSession, onSolo, onParent, onSwitch }: { onSession: () 
   }
   const buy = (it: Item) => {
     if (owned(pet.inv, it) && it.cat !== 'food') { return }
-    if (pet.coins < it.price) { sfx('tap'); say('🪙?'); sayHe('צריך עוד קצת מטבעות. בואי נשחק במשחקי האנגלית ונרוויח.'); setRoom('adventure'); setPanel('none'); return }
+    if (pet.coins < it.price) { sfx('tap'); say('🪙?'); sayHe('צריך עוד קצת מטבעות. בואי נשחק באנגלית ונרוויח עוד!'); setRoom('adventure'); setPanel('none'); return }
     mut((pr) => { pr.coins -= it.price; pr.inv[it.id] = (pr.inv[it.id] || 0) + 1; if (it.cat === 'cloth') pr.worn = [...pr.worn.filter((w) => itemById(w).slot !== it.slot), it.id]; if (it.kind === 'wall') pr.wall = it.id; if (it.kind && ['rug', 'lamp', 'plant', 'poster', 'books'].includes(it.kind)) pr.placed = [...pr.placed.filter((x) => itemById(x).kind !== it.kind), it.id] })
     sfx('buy'); confetti(); act('dance', 'laugh', 2000); sayHe('קנית! כל הכבוד.'); setTimeout(() => sayEn(it.en), 1300); setSel(null)
   }
@@ -110,12 +116,13 @@ export function Home({ onSession, onSolo, onParent, onSwitch }: { onSession: () 
     const sx = e.clientX, sy = e.clientY; let moved = false
     const mv = (ev: PointerEvent) => { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 10) moved = true; if (moved) setDrag({ item: it, x: ev.clientX, y: ev.clientY }) }
     const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); setDrag(null)
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); setDrag(null)
+      if (ev.type === 'pointercancel') return
       if (!moved) { onUse(it); return }
       const r = petRef.current?.getBoundingClientRect()
       if (r && ev.clientX > r.left && ev.clientX < r.right && ev.clientY > r.top && ev.clientY < r.bottom) onUse(it)
     }
-    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up)
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up)
   }
 
   const itemsOf = (cat: ShopCat) => ITEMS.filter((i) => i.cat === cat)
@@ -156,7 +163,7 @@ export function Home({ onSession, onSolo, onParent, onSwitch }: { onSession: () 
 
   return (
     <div className={`home room-${room} ${sleeping ? 'night' : ''}`}>
-      <RoomBG room={room} wall={pet.wall} placed={pet.placed} night={sleeping} />
+      <RoomBG room={room} wall={pet.wall} placed={pet.placed} night={sleeping} tall={window.innerHeight > window.innerWidth} />
       <div className="topbar">
         <button className="btn round avatar-btn" onClick={onSwitch} aria-label="switch"><PetSVG kind={pet.pet.kind} color={pet.pet.color} className="pet-icon" /></button>
         <div className="chip"><Icon n="coin" size={26} /><b>{pet.coins}</b></div>

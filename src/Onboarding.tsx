@@ -15,7 +15,7 @@ export function Splash({ onStart }: { onStart: () => void }) {
       <div className="splash-pets">{(['kitten', 'puppy', 'bunny', 'panda'] as PetKind[]).map((k, i) => <PetSVG key={k} kind={k} color={PETS.find((x) => x.kind === k)!.colors[i % 3]} anim="idle" className="pet-splash" style={{ animationDelay: `${i * 0.3}s` }} />)}</div>
       <button className="btn go pulse-big" aria-label="play"><svg viewBox="0 0 24 24" width="64" height="64"><path d="M7 4l14 8-14 8z" fill="currentColor" /></svg></button>
       <div className="splash-sound"><Icon n="speaker" size={28} /></div>
-      {!vs.he && <div className="voice-note">🔇 אין קול עברי בדפדפן – יופיעו כתוביות. עדיף Chrome/Edge עם קול עברי.</div>}
+      {!vs.he && <div className="voice-note">🔇 אין קול עברי בדפדפן – יופיעו כתוביות. מומלץ Chrome או Edge עם קול עברי.</div>}
     </div>
   )
 }
@@ -48,7 +48,7 @@ type Step = 'pet' | 'color' | 'acc' | 'name' | 'room'
 const STEPS: Step[] = ['pet', 'color', 'acc', 'name', 'room']
 const SAY: Record<Step, string> = {
   pet: 'בחרי חיה! לחצי על החיה שאת הכי אוהבת.', color: 'עכשיו בחרי צבע.', acc: 'רוצה אביזר? בחרי אחד, או המשיכי.',
-  name: 'איך נקרא לחיה שלך? בחרי שם.', room: 'ובחרי את החדר של החיה.',
+  name: 'איך נקרא לחיה שלך? בחרי שם.', room: 'ולסיום, בחרי חדר לחיה.',
 }
 export function Adopt({ onDone }: { onDone: () => void }) {
   const { mut, p } = useGame()

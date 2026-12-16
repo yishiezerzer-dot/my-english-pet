@@ -6,8 +6,9 @@ import { useGame } from './store'
 import { ChoiceGame, GAME_META, Memory, Repeat, Sentences, Teach, Trace, WordBuilder, available, Shell, type Result } from './Games'
 import type { GameId } from './questions'
 import { Icon } from './ui'
+import { AlphabetHop, Balloons, BunnySays, FeedGame } from './games/index'
 
-const ROTATION = ['kitchen', 'bubble', 'memory', 'build', 'market', 'trace', 'treasure', 'phrases', 'doctor', 'designer', 'boutique', 'sentences', 'repeat']
+const ROTATION = ['kitchen', 'feed', 'bubble', 'abc', 'memory', 'build', 'balloons', 'market', 'trace', 'simon', 'treasure', 'phrases', 'doctor', 'designer', 'boutique', 'sentences', 'repeat']
 
 type Step = { t: 'teach'; l: string } | { t: 'game'; g: string }
 
@@ -19,6 +20,10 @@ export function GameRunner({ game, onDone, onExit }: { game: string; onDone: (r:
     case 'trace': return <Trace {...common} />
     case 'repeat': return <Repeat {...common} />
     case 'sentences': return <Sentences {...common} />
+    case 'feed': return <FeedGame {...common} />
+    case 'abc': return <AlphabetHop {...common} />
+    case 'simon': return <BunnySays {...common} />
+    case 'balloons': return <Balloons {...common} />
     default: return <ChoiceGame game={game as GameId} {...common} />
   }
 }
@@ -72,7 +77,7 @@ export function AdventureMenu({ onPlay, onSession }: { onPlay: (g: string) => vo
       <div className="game-grid">
         {Object.entries(GAME_META).map(([g, m]) => { const ok = p && available(g, p); return (
           <button key={g} className={`game-card ${ok ? '' : 'locked'}`} style={{ background: m.color }} onClick={() => { if (!ok) { sfx('tap'); sayHe('קודם נלמד עוד אותיות. לחצי על הכוכב הגדול.'); return } sfx('tap'); onPlay(g) }} aria-label={m.he}>
-            <span className="gc-ic">{m.icon}</span>{!ok && <span className="gc-lock"><Icon n="lock" size={26} /></span>}
+            <span className="gc-ic">{m.icon}</span><span className="gc-name">{m.he}</span>{!ok && <span className="gc-lock"><Icon n="lock" size={26} /></span>}
           </button>) })}
       </div>
     </div>

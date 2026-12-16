@@ -6,10 +6,13 @@ import type { ProfileId } from './data'
 const KEY = 'my-english-pet-v1'
 const defaults = (): DB => ({ v: 1, profiles: {}, settings: { narr: 1, music: 0.3, sfx: 0.7, slow: false }, current: null })
 export function loadDB(): DB {
+  let raw: string | null = null
   try {
-    const raw = localStorage.getItem(KEY)
-    if (raw) { const d = JSON.parse(raw) as DB; if (d && d.v === 1) { for (const p of Object.values(d.profiles)) if (p) { p.cfg = { ...newProfile(p.id).cfg, ...p.cfg }; refreshNeeds(p) } return { ...defaults(), ...d } } }
+    raw = localStorage.getItem(KEY)
+    if (raw) { const d = JSON.parse(raw) as DB; if (d && d.v === 1) { for (const p of Object.values(d.profiles)) if (p) { p.cfg = { ...newProfile(p.id).cfg, ...p.cfg }; refreshNeeds(p) } const out = { ...defaults(), ...d }; if (out.current && !out.profiles[out.current]) out.current = null; return out } }
   } catch { /* corrupted: start fresh */ }
+  // keep an unreadable save aside instead of silently overwriting it
+  if (raw) try { localStorage.setItem(KEY + '-bak', raw) } catch { /* ignore */ }
   return defaults()
 }
 
@@ -32,7 +35,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const ref = useRef(db); ref.current = db
   useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* storage full/blocked */ } }, [db])
   useEffect(() => setVolumes({ ...db.settings }), [db.settings])
-  const mutDb = useCallback((fn: (d: DB) => void) => setDb((d) => { const n = structuredClone(d); fn(n); return n }), [])
+  const mutDb = useCallback((fn: (d: DB) => void) => setDb((d) => { const n = JSON.parse(JSON.stringify(d)) as DB; fn(n); return n }), [])
   const mut = useCallback((fn: (p: Profile) => void) => mutDb((d) => {
     const p = d.current ? d.profiles[d.current] : undefined
     if (!p) return

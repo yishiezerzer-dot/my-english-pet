@@ -7,7 +7,7 @@ import { useGame } from './store'
 const NAMES: Record<ProfileId, string> = { coral: 'קורל', shanel: 'שאנל' }
 const dot = (l: ReturnType<typeof level>) => <i className={`ld ${l}`} title={l} />
 const fmt = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} שע׳ ${Math.floor((s % 3600) / 60)} דק׳` : `${Math.round(s / 60)} דק׳`)
-const last7 = () => Array.from({ length: 7 }, (_, i) => new Date(Date.now() - (6 - i) * 864e5).toISOString().slice(0, 10))
+const last7 = () => Array.from({ length: 7 }, (_, i) => new Date(Date.now() - (6 - i) * 864e5).toLocaleDateString('en-CA'))
 
 function describe(k: string) {
   const [m, x] = k.split(':'), [a, b] = (x || '').split('>')
@@ -22,6 +22,7 @@ function describe(k: string) {
     case 'vocab': return `אוצר מילים: ${x?.split('>')[0]}`
     case 'cloth': return `בגדים: ${a}`
     case 'phrase': return `ביטוי: ${a}`
+    case 'abc': return `סדר האלף-בית: ${l(a)}`
     default: return k
   }
 }
@@ -57,7 +58,7 @@ export function Dashboard({ onClose }: { onClose: () => void }) {
         <section className="card warn-card">
           <h2>סטטוס שמע</h2>
           <p>קול עברי בדפדפן: <b>{vs.he ? 'קיים ✓' : 'לא נמצא ✗ – יוצגו כתוביות בלבד'}</b> · קול אנגלי: <b>{vs.en ? 'קיים ✓' : 'לא נמצא ✗'}</b></p>
-          <p>הקלטות צלילי אותיות אמיתיות (public/audio/phonemes/x.mp3): <b>{rec.length}/26</b>{rec.length < 26 && ' – חסרות הקלטות. כרגע משתמשים בהגייה מסונתזת (תקרוב בלבד, עלולה להוסיף תנועה אחרי עיצורים).'}</p>
+          <p>הקלטות צלילי אותיות אמיתיות (public/audio/phonemes/x.mp3): <b>{rec.length}/26</b>{rec.length < 26 && ' – חסרות הקלטות. כרגע משתמשים בהגייה מסונתזת (קירוב בלבד, עלולה להוסיף תנועה אחרי עיצורים).'}</p>
         </section>
         {!pr ? <section className="card"><p>עדיין לא נוצר פרופיל ל{NAMES[id]}.</p></section> : <Child p={pr} setCfg={setCfg} id={id} mutDb={mutDb} />}
         <section className="card">
@@ -93,8 +94,8 @@ function Child({ p, setCfg, id, mutDb }: { p: Profile; setCfg: (c: Partial<Profi
   const tot = Object.values(p.daily).reduce((a, d) => a + d.sec, 0)
   const rec: string[] = []
   if (!p.introduced.length) rec.push('להתחיל בהרפתקה היומית ⭐ – היא תלמד את שתי האותיות הראשונות.')
-  weak.slice(0, 3).forEach((w) => rec.push(`תרגול נוסף: ${describe(w.k)} (נטייה לטעות)`))
-  if (nameOnly.length) rec.push(`האותיות ${nameOnly.map((l) => l.toUpperCase()).join(', ')}: השם נלמד, הצליל עדיין לא – משחקי בועות וחיפוש אוצר.`)
+  weak.slice(0, 3).forEach((w) => rec.push(`תרגול נוסף: ${describe(w.k)} (טעויות חוזרות)`))
+  if (nameOnly.length) rec.push(`האותיות ${nameOnly.map((l) => l.toUpperCase()).join(', ')}: השם נלמד, הצליל עדיין לא. מומלץ: פיצוץ בועות וחיפוש אוצר.`)
   if (p.introduced.length >= 3 && !mw.length) rec.push('לנסות "בונים מילים" כדי לחבר צלילים למילים.')
   if (!rec.length) rec.push('להמשיך בהרפתקה היומית; המשחק יבחר חומר לחזרה אוטומטית.')
   const nl = nextLetter(p)
@@ -106,7 +107,7 @@ function Child({ p, setCfg, id, mutDb }: { p: Profile; setCfg: (c: Partial<Profi
           <small>עמודה = דקות ביום · מתחת: אחוז הצלחה</small></div>
         <div><h2>סיכום</h2><ul>
           <li>אותיות שהוצגו: <b>{p.introduced.length}</b>/26</li><li>אותיות שנלמדו היטב (שם + צליל): <b>{ml.length}</b></li>
-          <li>מילים שנבנו ושולטים בהן: <b>{mw.length}</b> (זמינות לבנייה: {buildableWords(p).length}/{WORDS.length})</li>
+          <li>מילים שנלמדו היטב: <b>{mw.length}</b> (זמינות לבנייה: {buildableWords(p).length}/{WORDS.length})</li>
           <li>דיוק קריאה/בנייה: <b>{readAcc}%</b></li><li>פריטי אוצר מילים שנענו נכון: <b>{vocabSeen}</b></li></ul></div>
       </section>
       <section className="card">

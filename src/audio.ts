@@ -31,34 +31,62 @@ export const voiceStatus = () => ({ he: hasHebrew(), en: hasEnglish(), count: vo
 const enVoice = () => pick(/^en[-]?(US)?/i, [/Google US/i, /Aria|Jenny|Zira|Samantha|Ava|Allison/i, /female/i])
 const heVoice = () => pick(/^(he|iw)/i, [/Google/i, /Carmit/i])
 
-// ---------- recorded-asset support (optional files in /public/audio) ----------
+// ---------- recorded-asset support (files in /public/audio, listed in audio/manifest.json) ----------
+// scripts/gen_audio.py writes the clips and the manifest. Without a manifest we fall back to a HEAD check per file.
+const AUDIO_BASE = `${import.meta.env.BASE_URL}audio/`
+const manifestP: Promise<Set<string> | null> = typeof fetch === 'undefined' ? Promise.resolve(null)
+  : fetch(`${AUDIO_BASE}manifest.json`).then((r) => (r.ok ? r.json() : null)).then((j: string[] | null) => (Array.isArray(j) ? new Set(j) : null)).catch(() => null)
 const assetCache = new Map<string, Promise<string | null>>()
 function asset(path: string): Promise<string | null> {
   if (!assetCache.has(path)) {
-    const url = `${import.meta.env.BASE_URL}audio/${path}`
-    assetCache.set(path, fetch(url, { method: 'HEAD' }).then((r) => (r.ok && (r.headers.get('content-type') || '').startsWith('audio') ? url : null)).catch(() => null))
+    const url = AUDIO_BASE + path
+    assetCache.set(path, manifestP.then((m) => m ? (m.has(path) ? url
+      : null) : fetch(url, { method: 'HEAD' }).then((r) => (r.ok && (r.headers.get('content-type') || '').startsWith('audio') ? url : null)).catch(() => null)))
   }
   return assetCache.get(path)!
 }
+/** Stable file key for a Hebrew line: FNV-1a (32-bit) over the UTF-8 bytes of the whitespace-normalised text. Must match scripts/gen_audio.py. */
+export function heKey(text: string): string {
+  let h = 0x811c9dc5
+  for (const b of new TextEncoder().encode(text.trim().replace(/\s+/g, ' '))) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0 }
+  return h.toString(16).padStart(8, '0')
+}
+export async function recordedCount(): Promise<number> { const m = await manifestP; return m ? m.size : 0 }
 export async function recordedPhonemes(): Promise<string[]> {
   const out: string[] = []
   for (const l of Object.keys(LETTERS)) if (await asset(`phonemes/${l}.mp3`)) out.push(l)
   return out
 }
+// One shared <audio> element, unlocked inside the first tap (iOS rejects play() on fresh elements created after an await).
 let current: HTMLAudioElement | null = null
+const player = () => (current ??= new Audio())
+function silentWav(): string {
+  const n = 400, b = new Uint8Array(44 + n), v = new DataView(b.buffer)
+  const s = (o: number, t: string) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i) }
+  s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVE'); s(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true)
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44)
+  let bin = ''; b.forEach((x) => (bin += String.fromCharCode(x))); return 'data:audio/wav;base64,' + btoa(bin)
+}
 function playUrl(url: string, my: number, rate = 1): Promise<void> {
   return new Promise((res) => {
-    const a = new Audio(url); current = a; a.volume = Math.min(1, vol.narr); a.playbackRate = rate
-    a.onended = () => res(); a.onerror = () => res()
-    a.play().catch(() => res())
-    const t = setInterval(() => { if (my !== token) { a.pause(); clearInterval(t); res() } }, 100)
-    a.addEventListener('ended', () => clearInterval(t))
+    if (!enabled || vol.narr <= 0 || my !== token) return res()
+    const a = player()
+    let t = 0, done = false
+    const fin = () => { if (done) return; done = true; clearInterval(t); a.onended = null; a.onerror = null; res() }
+    a.pause(); a.src = url; a.defaultPlaybackRate = rate; a.playbackRate = rate; a.volume = Math.min(1, vol.narr)
+    a.onended = fin; a.onerror = fin
+    a.play().catch(fin)
+    t = window.setInterval(() => { if (my !== token) { a.pause(); fin() } }, 100)
   })
 }
 
+// Chrome/Safari often drop an utterance spoken in the same tick as cancel(), so we only cancel when needed and wait a beat.
+let lastCancel = 0
+function cancelTts() { try { if (synth && (synth.speaking || synth.pending)) { synth.cancel(); lastCancel = Date.now() } } catch { /* */ } }
 function utter(text: string, lang: 'he-IL' | 'en-US', rate: number, my: number, pitch = 1.05): Promise<void> {
   return new Promise((res) => {
     if (!synth || !enabled || vol.narr <= 0) return res()
+    if (import.meta.env.DEV) console.debug('[tts-fallback]', lang, text)
     const u = new SpeechSynthesisUtterance(text)
     const v = lang === 'he-IL' ? heVoice() : enVoice()
     u.lang = lang; if (v) u.voice = v
@@ -66,9 +94,12 @@ function utter(text: string, lang: 'he-IL' | 'en-US', rate: number, my: number, 
     let done = false
     const fin = () => { if (!done) { done = true; res() } }
     u.onend = fin; u.onerror = fin
-    setTimeout(fin, 1500 + text.length * 180 / rate) // some browsers never fire 'end'
-    if (my !== token) return res()
-    synth.speak(u)
+    const delay = Math.max(0, 90 - (Date.now() - lastCancel))
+    setTimeout(() => {
+      if (my !== token) return fin()
+      setTimeout(fin, 1500 + text.length * 180 / rate) // some browsers never fire 'end'
+      synth.speak(u)
+    }, delay)
   })
 }
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
@@ -77,17 +108,19 @@ export function enableAudio() {
   enabled = true
   ctx()
   try { if (synth) { synth.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; synth.speak(u) } } catch { /* ignore */ }
+  try { const a = player(); a.src = silentWav(); a.play().catch(() => { /* */ }) } catch { /* ignore */ }
   startMusic()
 }
 export const audioEnabled = () => enabled
-export function stopSpeaking() { token++; try { synth?.cancel() } catch { /* */ } current?.pause(); duck(false) }
+export function stopSpeaking() { token++; cancelTts(); current?.pause(); duck(false) }
 
 // ---------- public speaking API ----------
 export async function sayHe(text: string, opts: { caption?: boolean } = {}) {
-  const my = ++token; try { synth?.cancel() } catch { /* */ }
+  const my = ++token; cancelTts()
   if (opts.caption !== false) emit('caption', text)
   duck(true)
-  await utter(text, 'he-IL', 0.92, my)
+  const f = await asset(`he/${heKey(text)}.mp3`)
+  if (f) await playUrl(f, my); else await utter(text, 'he-IL', 0.92, my)
   if (my === token) { duck(false); setTimeout(() => emit('caption', ''), 1200) }
 }
 async function enPart(text: string, my: number, slow = false) {
@@ -97,11 +130,11 @@ async function enPart(text: string, my: number, slow = false) {
   return utter(text, 'en-US', slow || vol.slow ? 0.5 : 0.85, my)
 }
 export async function sayEn(text: string, slow = false) {
-  const my = ++token; try { synth?.cancel() } catch { /* */ }
+  const my = ++token; cancelTts()
   duck(true); await enPart(text, my, slow); if (my === token) duck(false)
 }
 export async function sayLetterName(l: string) {
-  const my = ++token; try { synth?.cancel() } catch { /* */ }
+  const my = ++token; cancelTts()
   duck(true)
   const f = await asset(`letters/${l}.mp3`)
   if (f) await playUrl(f, my); else await utter(LETTERS[l].name, 'en-US', 0.7, my)
@@ -109,7 +142,7 @@ export async function sayLetterName(l: string) {
 }
 /** Isolated phoneme. Uses a real recording when present at /audio/phonemes/<l>.mp3; otherwise a respelled TTS fallback. */
 export async function sayLetterSound(l: string, withWord = false) {
-  const my = ++token; try { synth?.cancel() } catch { /* */ }
+  const my = ++token; cancelTts()
   duck(true)
   const f = await asset(`phonemes/${l}.mp3`)
   if (f) await playUrl(f, my)
@@ -119,7 +152,7 @@ export async function sayLetterSound(l: string, withWord = false) {
 }
 /** Segmented blending: sounds one by one (calls onStep for highlighting), then whole word. */
 export async function blendWord(word: string, onStep: (i: number) => void) {
-  const my = ++token; try { synth?.cancel() } catch { /* */ }
+  const my = ++token; cancelTts()
   duck(true)
   for (let i = 0; i < word.length; i++) {
     if (my !== token) return
@@ -133,6 +166,9 @@ export async function blendWord(word: string, onStep: (i: number) => void) {
   if (my === token) duck(false)
 }
 export const waitMs = wait
+// spoken game instructions: once per game per app launch (the speaker button still repeats the prompt)
+const introsHeard = new Set<string>()
+export const firstIntro = (game: string) => (introsHeard.has(game) ? false : (introsHeard.add(game), true))
 
 // ---------- WebAudio (sfx + music) ----------
 let ac: AudioContext | null = null
@@ -140,9 +176,11 @@ let musicGain: GainNode | null = null
 let ducked = false
 function ctx() {
   if (!ac) { const C = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext; if (C) ac = new C() }
-  if (ac && ac.state === 'suspended') ac.resume()
+  // iOS leaves the context 'interrupted' after a call, lock screen or app switch
+  if (ac && ac.state !== 'running' && enabled) ac.resume().catch(() => { /* needs a tap */ })
   return ac
 }
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (!document.hidden && ac) ctx() })
 const baseMusic = () => vol.music * 0.12 * (ducked ? 0.25 : 1)
 function duck(on: boolean) { ducked = on; if (musicGain && ac) musicGain.gain.setTargetAtTime(baseMusic(), ac.currentTime, 0.15) }
 function tone(freq: number, t0: number, dur: number, type: OscillatorType, gain: number, dest?: AudioNode) {

@@ -26,7 +26,7 @@ function letterQuestions(p: Profile, game: 'kitchen' | 'bubble', n: number): Q[]
   const targets = pickWeighted(cands, (c) => `${c.m}:${c.l}`, p, n, false).map((t, i) => (i % 3 === 2 ? { ...t, m: bias === 'sound' ? ('name' as const) : ('sound' as const) } : { ...t, m: Math.random() < 0.65 ? bias : t.m }))
   return targets.map(({ l, m }) => {
     const key = `${m}:${l}`, k = choiceCount(p, key), upper = Math.random() < 0.5
-    const ids = shuffle([l, ...distractorLetters(p, l, k - 1, pool.length >= k ? pool : [...pool, ...Object.keys(LETTERS)])])
+    const ids = shuffle([l, ...distractorLetters(p, l, k - 1, pool.length >= k ? pool : [...pool, ...Object.keys(LETTERS)], m === 'sound')])
     const fmt = (x: string) => (upper ? x.toUpperCase() : x)
     return {
       skill: key, act: game, cue: 'ear', answer: fmt(l),
@@ -60,7 +60,10 @@ interface Pic { en: string; emoji: string }
 function firstSoundQuestions(p: Profile, n: number): Q[] | null {
   const pics: Pic[] = []
   const seen = new Set<string>()
-  const add = (en: string, emoji?: string) => { if (emoji && !seen.has(en) && /^[a-z]/.test(en) && !en.includes(' ')) { seen.add(en); pics.push({ en, emoji }) } }
+  // words whose first SOUND isn't the first letter's sound (eye, shirt, chair...) would teach the wrong thing
+  const NOT_FIRST = new Set(['eye', 'ear', 'eight', 'shirt', 'shoes', 'shoe', 'sheep', 'chair', 'cheese', 'chicken', 'thumb', 'three', 'whale', 'white', 'phone', 'knee', 'unicorn', 'one', 'orange', 'owl', 'ice', 'icecream', 'ice-cream'])
+  const add = (en: string, emoji?: string) => { if (emoji && !seen.has(en) && /^[a-z]/.test(en) && !en.includes(' ') && !NOT_FIRST.has(en) && !/^(sh|ch|th|wh|ph|kn)/.test(en)) { seen.add(en); pics.push({ en, emoji }) } }
+  const sameSound = (a: string, b: string) => a === b || (!!LETTERS[a] && !!LETTERS[b] && LETTERS[a].sound === LETTERS[b].sound)
   VOCAB.forEach((v) => add(v.en, v.emoji)); WORDS.forEach((w) => add(w.w, w.emoji)); Object.values(LETTERS).forEach((l) => add(l.word, l.emoji))
   const usable = p.introduced.filter((l) => pics.some((x) => x.en[0] === l))
   if (usable.length < 2) return null
@@ -68,7 +71,7 @@ function firstSoundQuestions(p: Profile, n: number): Q[] | null {
   return targets.map((l) => {
     const key = `first:${l}`, k = choiceCount(p, key)
     const ans = shuffle(pics.filter((x) => x.en[0] === l))[0]
-    const dis = shuffle(pics.filter((x) => x.en[0] !== l && usable.includes(x.en[0]))).slice(0, k - 1)
+    const dis = shuffle(pics.filter((x) => !sameSound(x.en[0], l) && usable.includes(x.en[0]))).slice(0, k - 1)
     return {
       skill: key, act: 'treasure', cue: 'ear', answer: ans.en,
       say: () => sayLetterSound(l, false), wrongSay: () => sayLetterSound(l, true),

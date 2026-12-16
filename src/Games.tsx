@@ -1,30 +1,32 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ITEMS, LETTERS, SENTENCES } from './data'
 import { PetSVG } from './PetSVG'
-import { blendWord, confetti, recordAndPlayback, sayEn, sayHe, sayLetterName, sayLetterSound, sfx, stopSpeaking, waitMs, emit } from './audio'
+import { blendWord, confetti, recordAndPlayback, sayEn, sayHe, sayLetterName, sayLetterSound, sfx, stopSpeaking, waitMs, emit, firstIntro } from './audio'
 import { buildableWords, pickWeighted, shuffle, type Profile } from './engine'
 import { useGame } from './store'
 import { makeQuestions, type GameId, type Q } from './questions'
 import { DemoHand, Icon, Speaker } from './ui'
 import { RoomBG } from './Rooms'
+import { PET_GAME_META } from './games/meta'
 
 export interface Result { ok: number; total: number }
-const GENTLE = ['כמעט! בואי ננסה שוב.', 'כל הכבוד על הניסיון!', 'בואי נשמע את זה עוד פעם.', 'את מתקדמת ממש יפה!']
+const GENTLE = ['כמעט! בואי ננסה שוב.', 'כל הכבוד על הניסיון!', 'בואי נקשיב עוד פעם.', 'את מתקדמת ממש יפה!']
 const PRAISE = ['כל הכבוד!', 'יפה מאוד!', 'מצוין!', 'וואו, נכון!']
 const rnd = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]
 
 export const GAME_META: Record<string, { he: string; icon: string; color: string; hint: string }> = {
-  kitchen: { he: 'מטבח אותיות', icon: '🍪', color: '#ffd9a8', hint: 'שם וצליל של אותיות' },
+  ...PET_GAME_META,
+  kitchen: { he: 'מטבח אותיות', icon: '🍪', color: '#ffd9a8', hint: 'שמות וצלילים של אותיות' },
   bubble: { he: 'פיצוץ בועות', icon: '🫧', color: '#c7ecff', hint: 'צלילים' },
   build: { he: 'בונים מילים', icon: '🧱', color: '#d8f5c9', hint: 'מילים' },
   memory: { he: 'זיכרון', icon: '🃏', color: '#e6dbff', hint: 'אות גדולה וקטנה' },
-  trace: { he: 'מציירים אות', icon: '✍️', color: '#ffd1ec', hint: 'כתיבה' },
+  trace: { he: 'מציירים אותיות', icon: '✍️', color: '#ffd1ec', hint: 'כתיבה' },
   market: { he: 'סופרמרקט', icon: '🛒', color: '#ffe9a8', hint: 'מילים' },
   treasure: { he: 'חיפוש אוצר', icon: '🔍', color: '#cdeedd', hint: 'צליל ראשון' },
   boutique: { he: 'בוטיק אופנה', icon: '👗', color: '#ffd1e0', hint: 'בגדים וצבעים' },
   phrases: { he: 'מדברים אנגלית', icon: '💬', color: '#d6e4ff', hint: 'ביטויים' },
-  repeat: { he: 'שמעי וחזרי', icon: '🎤', color: '#f9d9ff', hint: 'אופציונלי' },
-  doctor: { he: 'רופא החיות', icon: '🩺', color: '#ffd6d6', hint: 'חלקי גוף' },
+  repeat: { he: 'שמעי וחזרי', icon: '🎤', color: '#f9d9ff', hint: 'לא חובה' },
+  doctor: { he: 'רופאת החיות', icon: '🩺', color: '#ffd6d6', hint: 'חלקי גוף' },
   designer: { he: 'מעצבים חדר', icon: '🛋️', color: '#e8d9c8', hint: 'רהיטים' },
   sentences: { he: 'קוראים משפטים', icon: '📖', color: '#d9f0ff', hint: 'משפטים' },
 }
@@ -88,7 +90,7 @@ export function Summary({ res, onNext, nextIcon = 'next' }: { res: Result; onNex
 
 // ---------- Choice game (kitchen / bubble / market / treasure / boutique / phrases) ----------
 const INTRO: Record<GameId, string> = {
-  kitchen: 'החיה רעבה! תקשיבי, ותבחרי את העוגייה הנכונה.',
+  kitchen: 'החיה שלך רעבה! תקשיבי, ותבחרי את העוגייה הנכונה.',
   bubble: 'תקשיבי לצליל, ותפוצצי את הבועה הנכונה.',
   market: 'תקשיבי למילה, ותבחרי את התמונה.',
   treasure: 'תקשיבי, ותמצאי את התמונה הנכונה.',
@@ -117,7 +119,7 @@ export function ChoiceGame({ game, onDone, onExit }: { game: GameId; onDone: (r:
   useEffect(() => {
     if (!q) return
     setAttempt(0); setHidden([]); setPopped(null); setDemo(false); setLocked(false); setMood('happy'); setReveal(false)
-    const t = setTimeout(async () => { if (i === 0) await sayHe(INTRO[game]); if (alive.current) await q.say() }, 450)
+    const t = setTimeout(async () => { if (i === 0 && firstIntro(game)) await sayHe(INTRO[game]); if (alive.current) await q.say() }, 450)
     return () => clearTimeout(t)
   }, [i]) // eslint-disable-line
   const streak = q ? p!.skills[q.skill]?.streak ?? 0 : 0
@@ -145,12 +147,9 @@ export function ChoiceGame({ game, onDone, onExit }: { game: GameId; onDone: (r:
       sfx('oops'); const n = attempt + 1; setAttempt(n)
       if (attempt === 0) answer(q.skill, false, q.act, q.confuse(id))
       setHidden((h) => [...h, id])
-      setLocked(true)
-      await sayHe(rnd(GENTLE.slice(0, 3)))
-      if (!alive.current) return
-      await (q.wrongSay ?? q.say)()
       if (n >= 2 || q.choices.length - hidden.length <= 2) setDemo(true)
-      if (alive.current) setLocked(false)
+      // don't freeze the screen while she listens: the wrong choice is already hidden, so a quick next tap is fine
+      sayHe(rnd(GENTLE.slice(0, 3))).then(() => { if (alive.current && !locked) (q.wrongSay ?? q.say)() })
     }
   }
   const glow = (id: string) => id === q.answer && p!.cfg.hints && (attempt >= 1 || (streak < 2 && demo))
@@ -196,13 +195,13 @@ export function WordBuilder({ onDone, onExit }: { onDone: (r: Result) => void; o
   const [okCount, setOk] = useState(0)
   const [demo, setDemo] = useState(false)
   const [drag, setDrag] = useState<{ k: number; x: number; y: number } | null>(null)
-  const missed = useRef(false); const busy = useRef(false); const alive = useAlive()
+  const missed = useRef(false); const missedSlots = useRef(new Set<number>()); const busy = useRef(false); const alive = useAlive()
   const w = words[i]
 
   useEffect(() => {
     if (!w) return
     const letters = w.w.split(''), extra = p!.cfg.difficulty !== 'easy' && ((p!.skills[`word:${w.w}`]?.streak ?? 0) >= 1) ? shuffle(p!.introduced.filter((l) => !letters.includes(l))).slice(0, 1) : []
-    setTiles(shuffle([...letters, ...extra])); setSlots(letters.map(() => null)); setUsed([]); setMerged(false); setHl(-1); setDemo(false); missed.current = false; busy.current = false
+    setTiles(shuffle([...letters, ...extra])); setSlots(letters.map(() => null)); setUsed([]); setMerged(false); setHl(-1); setDemo(false); missed.current = false; missedSlots.current.clear(); busy.current = false
     const t = setTimeout(async () => { if (i === 0) await sayHe('תקשיבי למילה, ותסדרי את האותיות לפי הצלילים.'); if (alive.current) await sayEn(w.w) }, 450)
     return () => clearTimeout(t)
   }, [i]) // eslint-disable-line
@@ -219,9 +218,10 @@ export function WordBuilder({ onDone, onExit }: { onDone: (r: Result) => void; o
     if (letter !== want) {
       sfx('oops'); setBounce(k); setTimeout(() => setBounce(null), 500)
       missed.current = true
-      answer(`sound:${want}`, false, 'build', letter); sayHe(rnd(GENTLE.slice(0, 3))); return
+      if (!missedSlots.current.has(slotIdx)) { missedSlots.current.add(slotIdx); answer(`sound:${want}`, false, 'build', letter) } // one miss per slot
+      sayHe(rnd(GENTLE.slice(0, 3))); return
     }
-    sfx('pop'); answer(`sound:${letter}`, !missed.current, 'build')
+    sfx('pop'); answer(`sound:${letter}`, !missedSlots.current.has(slotIdx), 'build')
     const ns = [...slots]; ns[slotIdx] = letter; setSlots(ns); setUsed([...used, k]); setDemo(false)
     if (ns.every(Boolean)) {
       busy.current = true; await waitMs(300)
@@ -237,12 +237,13 @@ export function WordBuilder({ onDone, onExit }: { onDone: (r: Result) => void; o
     const sx = e.clientX, sy = e.clientY; let moved = false
     const mv = (ev: PointerEvent) => { if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 8) moved = true; if (moved) setDrag({ k, x: ev.clientX, y: ev.clientY }) }
     const up = (ev: PointerEvent) => {
-      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); setDrag(null)
+      window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); setDrag(null)
+      if (ev.type === 'pointercancel') return
       if (!moved) { place(k, nextNeeded); return }
       const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('[data-slot]') as HTMLElement | null
       if (el) place(k, Number(el.dataset.slot))
     }
-    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up)
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up)
   }
   return (
     <Shell onExit={onExit} pips={words.length} cur={i} cls="skin-build">
@@ -320,13 +321,13 @@ export function Trace({ onDone, onExit }: { onDone: (r: Result) => void; onExit:
     const c = cv.current!, g = c.getContext('2d')!; g.clearRect(0, 0, S, S)
     const ch = it.up ? it.l.toUpperCase() : it.l
     const mask = document.createElement('canvas'); mask.width = mask.height = S; const mg = mask.getContext('2d', { willReadFrequently: true })!
-    mg.font = `800 ${it.up ? 250 : 270}px "Baloo 2", "Arial Rounded MT Bold", Arial, sans-serif`; mg.textAlign = 'center'; mg.textBaseline = 'alphabetic'; mg.fillText(ch, S / 2, it.up ? 245 : 230)
+    mg.font = `800 ${it.up ? 250 : 270}px Andika, "Arial Rounded MT Bold", Arial, sans-serif`; mg.textAlign = 'center'; mg.textBaseline = 'alphabetic'; mg.fillText(ch, S / 2, it.up ? 245 : 230)
     const data = mg.getImageData(0, 0, S, S).data, cs: typeof cells.current = []
     for (let y = 8; y < S; y += 14) for (let x = 8; x < S; x += 14) if (data[(y * S + x) * 4 + 3] > 128) cs.push({ x, y, hit: false })
     cells.current = cs
     const gg = gv.current!.getContext('2d')!; gg.clearRect(0, 0, S, S); gg.globalCompositeOperation = 'source-over'; gg.drawImage(mask, 0, 0)
     gg.globalCompositeOperation = 'source-in'; gg.fillStyle = '#e3d8f7'; gg.fillRect(0, 0, S, S); gg.globalCompositeOperation = 'source-over'
-    const t = setTimeout(async () => { if (i === 0) await sayHe('תעבירי את האצבע על האות, כמו שמציירים.'); if (alive.current) await sayLetterName(it.l) }, 450)
+    const t = setTimeout(async () => { if (i === 0) await sayHe('תציירי את האות עם האצבע.'); if (alive.current) await sayLetterName(it.l) }, 450)
     return () => clearTimeout(t)
   }, [i]) // eslint-disable-line
   if (done) return <Shell onExit={onExit}><Summary res={{ ok: items.length, total: items.length }} onNext={() => onDone({ ok: items.length, total: items.length })} /></Shell>
@@ -365,7 +366,7 @@ export function Repeat({ onDone, onExit }: { onDone: (r: Result) => void; onExit
   const alive = useAlive()
   const it = items[i]
   const say = () => (it.k === 'l' ? sayLetterSound(it.l, true) : sayEn(it.w.w))
-  useEffect(() => { if (!it) return; const t = setTimeout(async () => { if (i === 0) await sayHe('תקשיבי, ותגידי בקול. המיקרופון אופציונלי.'); if (alive.current) await say() }, 450); return () => clearTimeout(t) }, [i]) // eslint-disable-line
+  useEffect(() => { if (!it) return; const t = setTimeout(async () => { if (i === 0) await sayHe('תקשיבי, ותגידי בקול. אם את רוצה, אפשר ללחוץ על המיקרופון.'); if (alive.current) await say() }, 450); return () => clearTimeout(t) }, [i]) // eslint-disable-line
   if (done) return <Shell onExit={onExit}><Summary res={{ ok: items.length, total: items.length }} onNext={() => onDone({ ok: items.length, total: items.length })} /></Shell>
   if (!it) return null
   const next = () => { earn(2, 2); sfx('good'); sayHe(rnd(PRAISE)); setTimeout(() => (i + 1 >= items.length ? setDone(true) : setI(i + 1)), 900) }
@@ -376,7 +377,7 @@ export function Repeat({ onDone, onExit }: { onDone: (r: Result) => void; onExit
         <Speaker big onPlay={say} slow={it.k === 'w' ? () => sayEn(it.w.w, true) : undefined} />
       </div>
       <div className="rep-actions">
-        <button className={`btn round xl ${rec ? 'rec' : ''}`} aria-label="mic" onClick={async () => { setRec(true); const ok = await recordAndPlayback(); setRec(false); if (!ok) emit('caption', 'המיקרופון לא זמין. זה בסדר, אפשר להמשיך.') }}><Icon n="mic" size={40} /></button>
+        <button className={`btn round xl ${rec ? 'rec' : ''}`} aria-label="mic" onClick={async () => { setRec(true); const ok = await recordAndPlayback(); setRec(false); if (!ok) emit('caption', 'המיקרופון לא עובד. זה בסדר, אפשר להמשיך.') }}><Icon n="mic" size={40} /></button>
         <button className="btn go" aria-label="done" onClick={next}><Icon n="check" size={44} /></button>
       </div>
     </Shell>
@@ -400,7 +401,7 @@ export function Sentences({ onDone, onExit }: { onDone: (r: Result) => void; onE
   }
   useEffect(() => {
     if (!s) return; setHidden([]); setWon(false); setMiss(false)
-    const t = setTimeout(async () => { if (i === 0) await sayHe('תקשיבי למשפט. אפשר ללחוץ על כל מילה. אחר כך תבחרי את התמונה.'); if (alive.current) await read() }, 450)
+    const t = setTimeout(async () => { if (i === 0) await sayHe('תקשיבי למשפט. אפשר ללחוץ על כל מילה כדי לשמוע אותה. אחר כך תבחרי את התמונה.'); if (alive.current) await read() }, 450)
     return () => clearTimeout(t)
   }, [i]) // eslint-disable-line
   if (done) return <Shell onExit={onExit}><Summary res={{ ok, total: items.length }} onNext={() => onDone({ ok, total: items.length })} /></Shell>
@@ -433,7 +434,7 @@ export function Teach({ letter, onDone, onExit }: { letter: string; onDone: () =
       await sayHe('זאת אות חדשה!'); if (!alive.current) return
       await waitMs(200); await sayHe('זה השם של האות.'); if (!alive.current) return
       await run('name'); await waitMs(500); if (!alive.current) return
-      await sayHe('וזה הצליל שהאות עושה.'); if (!alive.current) return
+      await sayHe('וככה האות נשמעת.'); if (!alive.current) return
       await run('sound'); await waitMs(500); if (!alive.current) return
       await run('word')
     }, 500)
@@ -445,7 +446,7 @@ export function Teach({ letter, onDone, onExit }: { letter: string; onDone: () =
       <div className="teach-row">
         <button className={`teach-btn ${playing === 'name' ? 'on' : ''}`} onClick={() => { sfx('tap'); run('name') }} aria-label="name"><span className="tb-ic">🏷️</span><span className="en" dir="ltr">{letter.toUpperCase()}</span><Icon n="speaker" size={36} /></button>
         <button className={`teach-btn ${playing === 'sound' ? 'on' : ''}`} onClick={() => { sfx('tap'); run('sound') }} aria-label="sound"><span className="tb-ic">👂</span><span className="wave">〰️〰️</span><Icon n="speaker" size={36} /></button>
-        <button className={`teach-btn ${playing === 'word' ? 'on' : ''}`} onClick={() => { sfx('tap'); run('word') }} aria-label="word"><span className="emoji">{L.emoji}</span><span className="en" dir="ltr"><u>{L.word[0]}</u>{L.word.slice(1)}</span><Icon n="speaker" size={36} /></button>
+        <button className={`teach-btn ${playing === 'word' ? 'on' : ''}`} onClick={() => { sfx('tap'); run('word') }} aria-label="word"><span className="emoji">{L.emoji}</span><span className="en" dir="ltr">{(() => { const at = Math.max(0, L.word.indexOf(letter)); return <>{L.word.slice(0, at)}<u>{L.word[at]}</u>{L.word.slice(at + 1)}</> })()}</span><Icon n="speaker" size={36} /></button>
       </div>
       <button className="btn go" onClick={() => { sfx('good'); onDone() }} aria-label="next"><Icon n="next" size={44} /></button>
     </Shell>

@@ -1,5 +1,5 @@
 // Adaptive learning engine: per-skill tracking, spaced repetition, mastery, session planning.
-import { CONFUSABLE, PHONICS_ORDER, WORDS, type PetKind, type ProfileId, type RoomId, type WordInfo } from './data'
+import { CONFUSABLE, LETTERS, PHONICS_ORDER, WORDS, type PetKind, type ProfileId, type RoomId, type WordInfo } from './data'
 
 export interface SkillState { ok: number; miss: number; streak: number; days: string[]; acts: string[]; due: number; box: number; last: number }
 export interface Cfg { rounds: number; maxNew: number; difficulty: 'easy' | 'normal' | 'hard'; hints: boolean; sessionMin: 5 | 10 | 15 }
@@ -18,7 +18,7 @@ export interface Settings { narr: number; music: number; sfx: number; slow: bool
 export interface DB { v: 1; profiles: Partial<Record<ProfileId, Profile>>; settings: Settings; current: ProfileId | null }
 
 export const DAY = 864e5
-export const today = () => new Date().toISOString().slice(0, 10)
+export const today = () => new Date().toLocaleDateString('en-CA') // local YYYY-MM-DD (UTC rolled over at 2-3am in Israel)
 const INTERVALS = [0, 0.02, 1, 2, 4, 8, 16]
 
 export function newProfile(id: ProfileId): Profile {
@@ -92,7 +92,13 @@ export function pickWeighted<T>(items: T[], keyOf: (t: T) => string, p: Profile,
   const pool = [...items].map((t) => ({ t, w: weight(p, keyOf(t)) })).sort((a, b) => b.w - a.w)
   const out: T[] = []
   while (out.length < n && pool.length) {
-    const i = avoidRepeat ? 0 : Math.floor(Math.random() * pool.length)
+    let i = 0
+    if (!avoidRepeat) { // weighted draw (weak/overdue skills more often), never the same item twice in a row
+      const cand = pool.filter((x) => pool.length < 2 || x.t !== out[out.length - 1])
+      let r = Math.random() * cand.reduce((s, x) => s + Math.max(0.1, x.w), 0)
+      const hit = cand.find((x) => (r -= Math.max(0.1, x.w)) <= 0) ?? cand[cand.length - 1]
+      i = pool.indexOf(hit)
+    }
     out.push(pool[i].t)
     if (avoidRepeat) pool.splice(i, 1)
     if (!pool.length && out.length < n) pool.push(...items.map((t) => ({ t, w: 1 })))
@@ -107,7 +113,10 @@ export function choiceCount(p: Profile, key: string): number {
   const recentMiss = s && s.miss > 0 && Date.now() - s.last < 3 * 60e3 && s.streak === 0
   return Math.max(2, Math.min(4, base + adj - (recentMiss ? 1 : 0)))
 }
-export function distractorLetters(p: Profile, target: string, n: number, pool: string[]): string[] {
+export function distractorLetters(p: Profile, target: string, n: number, pool: string[], bySound = false): string[] {
+  // in sound questions, letters that make the same sound (c/k) would also be correct: never offer them
+  const same = (l: string) => bySound && LETTERS[l] && LETTERS[target] && LETTERS[l].sound === LETTERS[target].sound
+  pool = pool.filter((l) => !same(l))
   const conf = CONFUSABLE.filter((c) => c.includes(target)).map((c) => c.replace(target, '')).filter((c) => pool.includes(c))
   const hard = p.cfg.difficulty === 'hard' || (p.skills[`vis:${target}`]?.streak ?? 0) >= 4
   const others = pool.filter((l) => l !== target && !(hard && conf.includes(l)))

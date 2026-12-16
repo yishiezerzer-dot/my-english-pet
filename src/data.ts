@@ -33,7 +33,7 @@ export const LETTERS: Record<string, LetterInfo> = {
   a: { name: 'ay', sound: 'aah', word: 'apple', emoji: '🍎', he: 'תפוח' },
   t: { name: 'tee', sound: 'tuh', word: 'tiger', emoji: '🐯', he: 'נמר' },
   p: { name: 'pee', sound: 'puh', word: 'pig', emoji: '🐷', he: 'חזיר' },
-  i: { name: 'eye', sound: 'ih', word: 'insect', emoji: '🐞', he: 'חרק' },
+  i: { name: 'eye', sound: 'ih', word: 'insect', emoji: '🐜', he: 'חרק' },
   n: { name: 'en', sound: 'nnnnn', word: 'nose', emoji: '👃', he: 'אף' },
   c: { name: 'see', sound: 'kuh', word: 'cat', emoji: '🐱', he: 'חתול' },
   k: { name: 'kay', sound: 'kuh', word: 'kite', emoji: '🪁', he: 'עפיפון' },
@@ -42,7 +42,7 @@ export const LETTERS: Record<string, LetterInfo> = {
   r: { name: 'ar', sound: 'rrrr', word: 'rainbow', emoji: '🌈', he: 'קשת' },
   m: { name: 'em', sound: 'mmmmm', word: 'moon', emoji: '🌙', he: 'ירח' },
   d: { name: 'dee', sound: 'duh', word: 'dog', emoji: '🐶', he: 'כלב' },
-  g: { name: 'jee', sound: 'guh', word: 'goat', emoji: '🐐', he: 'עז' },
+  g: { name: 'gee', sound: 'guh', word: 'goat', emoji: '🐐', he: 'עז' },
   o: { name: 'oh', sound: 'aw', word: 'octopus', emoji: '🐙', he: 'תמנון' },
   u: { name: 'you', sound: 'uh', word: 'umbrella', emoji: '☂️', he: 'מטרייה' },
   l: { name: 'el', sound: 'llll', word: 'lion', emoji: '🦁', he: 'אריה' },
@@ -77,7 +77,7 @@ export type VocabCat = 'animals' | 'food' | 'colors' | 'numbers' | 'clothes' | '
 export interface Vocab { en: string; he: string; cat: VocabCat; emoji?: string; color?: string; num?: number }
 export const VOCAB_CATS: { id: VocabCat; he: string; emoji: string }[] = [
   { id: 'animals', he: 'חיות', emoji: '🦁' }, { id: 'food', he: 'אוכל', emoji: '🍎' }, { id: 'colors', he: 'צבעים', emoji: '🎨' },
-  { id: 'numbers', he: 'מספרים', emoji: '🔢' }, { id: 'clothes', he: 'בגדים', emoji: '👕' }, { id: 'body', he: 'גוף', emoji: '🖐️' },
+  { id: 'numbers', he: 'מספרים', emoji: '🔢' }, { id: 'clothes', he: 'בגדים', emoji: '👕' }, { id: 'body', he: 'חלקי הגוף', emoji: '🖐️' },
   { id: 'family', he: 'משפחה', emoji: '👪' }, { id: 'toys', he: 'צעצועים', emoji: '🧸' }, { id: 'school', he: 'בית ספר', emoji: '🎒' },
   { id: 'furniture', he: 'רהיטים', emoji: '🛋️' }, { id: 'actions', he: 'פעולות', emoji: '🏃' }, { id: 'emotions', he: 'רגשות', emoji: '😊' },
 ]
@@ -108,7 +108,30 @@ export const VOCAB: Vocab[] = [
   v('actions', 'dance', 'לרקוד', '💃'), v('actions', 'read', 'לקרוא', '📚'),
   v('emotions', 'happy', 'שמח', '😊'), v('emotions', 'sad', 'עצוב', '😢'), v('emotions', 'angry', 'כועס', '😠'), v('emotions', 'sleepy', 'עייף', '🥱'),
   v('emotions', 'scared', 'מפחד', '😨'), v('emotions', 'surprised', 'מופתע', '😮'),
+  // added for the pet mini-games (src/games): feed, balloons, "Bunny says"
+  v('animals', 'rabbit', 'ארנב', '🐰'), v('animals', 'duck', 'ברווז', '🦆'), v('animals', 'frog', 'צפרדע', '🐸'), v('animals', 'bear', 'דוב', '🐻'),
+  v('food', 'carrot', 'גזר', '🥕'), v('food', 'cookie', 'עוגייה', '🍪'), v('food', 'cheese', 'גבינה', '🧀'), v('food', 'grapes', 'ענבים', '🍇'),
+  v('food', 'strawberry', 'תות', '🍓'),
+  col('black', 'שחור', '#2b2b36'), col('brown', 'חום', '#8b5a2b'),
+  num(7, 'seven', 'שבע'), num(8, 'eight', 'שמונה'), num(9, 'nine', 'תשע'), num(10, 'ten', 'עשר'),
+  v('body', 'hair', 'שיער', '💇‍♀️'), v('body', 'arm', 'זרוע', '💪'), v('body', 'leg', 'רגל', '🦵'),
+  v('family', 'grandpa', 'סבא', '👴'),
+  v('actions', 'clap', 'למחוא כפיים', '👏'), v('actions', 'wave', 'לנפנף', '👋'), v('actions', 'swim', 'לשחות', '🏊'), v('actions', 'sing', 'לשיר', '🎤'),
 ]
+/** "Bunny says" commands: spoken English instruction → the vocab word it practises (skill key vocab:<cat>:<word>). */
+export const COMMANDS: { en: string; word: string; cat: 'body' | 'actions'; anim: string }[] = [
+  { en: 'Touch your nose!', word: 'nose', cat: 'body', anim: 'wave' }, { en: 'Touch your ear!', word: 'ear', cat: 'body', anim: 'wave' },
+  { en: 'Touch your mouth!', word: 'mouth', cat: 'body', anim: 'wave' }, { en: 'Touch your eye!', word: 'eye', cat: 'body', anim: 'wave' },
+  { en: 'Touch your hair!', word: 'hair', cat: 'body', anim: 'wave' }, { en: 'Touch your arm!', word: 'arm', cat: 'body', anim: 'wave' },
+  { en: 'Touch your leg!', word: 'leg', cat: 'body', anim: 'jump' }, { en: 'Wave your hand!', word: 'hand', cat: 'body', anim: 'wave' },
+  { en: 'Stamp your foot!', word: 'foot', cat: 'body', anim: 'jump' },
+  { en: 'Jump!', word: 'jump', cat: 'actions', anim: 'jump' }, { en: 'Run!', word: 'run', cat: 'actions', anim: 'jump' },
+  { en: 'Dance!', word: 'dance', cat: 'actions', anim: 'dance' }, { en: 'Sleep!', word: 'sleep', cat: 'actions', anim: 'sleep' },
+  { en: 'Eat!', word: 'eat', cat: 'actions', anim: 'eat' }, { en: 'Clap!', word: 'clap', cat: 'actions', anim: 'dance' },
+  { en: 'Wave!', word: 'wave', cat: 'actions', anim: 'wave' }, { en: 'Swim!', word: 'swim', cat: 'actions', anim: 'wave' },
+  { en: 'Sing!', word: 'sing', cat: 'actions', anim: 'dance' },
+]
+export const ALPHABET = 'abcdefghijklmnopqrstuvwxyz'.split('')
 
 export interface Phrase { en: string; he: string; emoji: string }
 export const PHRASES: Phrase[] = [
@@ -116,6 +139,9 @@ export const PHRASES: Phrase[] = [
   { en: 'Thank you!', he: 'תודה!', emoji: '🙏' }, { en: 'I am hungry.', he: 'אני רעבה.', emoji: '🤤' },
   { en: 'I am happy.', he: 'אני שמחה.', emoji: '😄' }, { en: 'I want water.', he: 'אני רוצה מים.', emoji: '🚰' },
   { en: "Let's play!", he: 'בואו נשחק!', emoji: '🎾' }, { en: 'Good night!', he: 'לילה טוב!', emoji: '🌙' },
+  { en: 'Yes!', he: 'כן!', emoji: '👍' }, { en: 'No!', he: 'לא!', emoji: '👎' },
+  { en: 'I am sad.', he: 'אני עצובה.', emoji: '😢' }, { en: 'I like apples.', he: 'אני אוהבת תפוחים.', emoji: '🍎😋' },
+  { en: 'Happy birthday!', he: 'יום הולדת שמח!', emoji: '🎂' }, { en: 'I love you!', he: 'אני אוהבת אותך!', emoji: '🥰' },
 ]
 export const SENTENCES: { s: string; emoji: string; he: string; needs: string }[] = [
   { s: 'I see a cat.', emoji: '🐱', he: 'אני רואה חתול', needs: 'cat' },
@@ -167,20 +193,20 @@ export const ITEMS: Item[] = [
 export const itemById = (id: string) => ITEMS.find((i) => i.id === id)!
 
 export const ROOMS: { id: RoomId; he: string; icon: string; cost: number }[] = [
-  { id: 'bedroom', he: 'חדר שינה', icon: '🛏️', cost: 0 },
+  { id: 'bedroom', he: 'חדר השינה', icon: '🛏️', cost: 0 },
   { id: 'kitchen', he: 'מטבח', icon: '🍳', cost: 0 },
   { id: 'bathroom', he: 'מקלחת', icon: '🛁', cost: 0 },
   { id: 'garden', he: 'גינה', icon: '🌳', cost: 30 },
-  { id: 'playground', he: 'מגרש משחקים', icon: '🎠', cost: 60 },
-  { id: 'clothes', he: 'חנות בגדים', icon: '👗', cost: 0 },
-  { id: 'toys', he: 'חנות צעצועים', icon: '🧸', cost: 0 },
-  { id: 'adventure', he: 'הרפתקת אנגלית', icon: '⭐', cost: 0 },
+  { id: 'playground', he: 'מגרש המשחקים', icon: '🎠', cost: 60 },
+  { id: 'clothes', he: 'חנות הבגדים', icon: '👗', cost: 0 },
+  { id: 'toys', he: 'חנות הצעצועים', icon: '🧸', cost: 0 },
+  { id: 'adventure', he: 'הרפתקה באנגלית', icon: '⭐', cost: 0 },
 ]
 
 export const ACHIEVEMENTS: { id: string; he: string; icon: string }[] = [
   { id: 'first-letter', he: 'האות הראשונה', icon: '🔤' }, { id: 'five-letters', he: 'חמש אותיות', icon: '🖐️' },
-  { id: 'first-master', he: 'אות שנלמדה היטב', icon: '🏅' }, { id: 'first-word', he: 'המילה הראשונה', icon: '📖' },
+  { id: 'first-master', he: 'למדתי אות עד הסוף', icon: '🏅' }, { id: 'first-word', he: 'המילה הראשונה', icon: '📖' },
   { id: 'coins-50', he: '50 מטבעות', icon: '🪙' }, { id: 'first-buy', he: 'קנייה ראשונה', icon: '🛍️' },
-  { id: 'dressed', he: 'לבשתי בגד', icon: '👗' }, { id: 'three-days', he: 'שלושה ימים של לימוד', icon: '📅' },
-  { id: 'try-again', he: 'ניסיון נוסף! התמדה', icon: '💪' },
+  { id: 'dressed', he: 'הלבשתי את החיה', icon: '👗' }, { id: 'three-days', he: 'שלושה ימי למידה', icon: '📅' },
+  { id: 'try-again', he: 'לא מוותרת!', icon: '💪' },
 ]

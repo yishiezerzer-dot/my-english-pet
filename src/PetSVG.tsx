@@ -1,4 +1,4 @@
-import type { CSSProperties, PointerEventHandler } from 'react'
+import { useId, type CSSProperties, type PointerEventHandler } from 'react'
 import { itemById, type PetKind } from './data'
 
 export function shade(hex: string, amt: number) {
@@ -14,6 +14,7 @@ interface Props {
 
 export function PetSVG({ kind, color, mood = 'happy', anim = '', worn = [], className = '', style, ...ev }: Props) {
   const d = shade(color, -28), dd = shade(color, -55), l = shade(color, 28)
+  const gid = 'pg' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const sleep = mood === 'sleep'
   const behind = (() => {
     switch (kind) {
@@ -84,14 +85,18 @@ export function PetSVG({ kind, color, mood = 'happy', anim = '', worn = [], clas
   })
   return (
     <svg viewBox="0 0 200 200" className={`pet ${anim} ${className}`} style={style} {...ev} role="img" aria-label={kind}>
-      <ellipse cx="100" cy="186" rx="62" ry="8" fill="rgba(0,0,0,.12)" />
+      <defs>
+        <radialGradient id={gid} cx=".36" cy=".28" r=".85"><stop offset="0" stopColor={shade(color, 22)} /><stop offset=".55" stopColor={color} /><stop offset="1" stopColor={shade(color, -18)} /></radialGradient>
+      </defs>
+      <ellipse className="pet-shadow" cx="100" cy="186" rx="62" ry="8" fill="rgba(60,30,100,.16)" />
       <g className="pet-body">
         {cape && <path d="M60 140 C40 190 160 190 140 140Z" fill={cape.color} />}
-        {behind}{ears}
-        <ellipse cx="100" cy="118" rx="64" ry="58" fill={color} />
-        {kind === 'panda' && <ellipse cx="100" cy="150" rx="42" ry="26" fill="#fff" opacity=".0" />}
+        <g className={kind === 'dragon' ? undefined : 'pet-tail'}>{behind}</g><g className="pet-ears">{ears}</g>
+        <ellipse cx="100" cy="118" rx="64" ry="58" fill={`url(#${gid})`} stroke={dd} strokeOpacity=".22" strokeWidth="2.5" />
+        {(kind === 'kitten' || kind === 'bunny' || kind === 'unicorn') && <ellipse cx="100" cy="152" rx="30" ry="18" fill="#fff" opacity=".45" />}
+        <ellipse cx="72" cy="82" rx="17" ry="9" transform="rotate(-28 72 82)" fill="#fff" opacity=".38" />
         {arms}{feet}{extra}{patch}
-        <ellipse cx="62" cy="128" rx="11" ry="7" fill="#ff8aa5" opacity=".45" /><ellipse cx="138" cy="128" rx="11" ry="7" fill="#ff8aa5" opacity=".45" />
+        <ellipse className="cheek" cx="62" cy="128" rx="11" ry="7" fill="#ff8aa5" opacity=".45" /><ellipse className="cheek" cx="138" cy="128" rx="11" ry="7" fill="#ff8aa5" opacity=".45" />
         {eye(78)}{eye(122)}{nose}{mouth}
         {acc}
         {sleep && <g className="zzz" fill="#6b7cff" fontWeight="800" fontFamily="Fredoka, sans-serif"><text x="150" y="60" fontSize="22">z</text><text x="165" y="42" fontSize="16">z</text></g>}

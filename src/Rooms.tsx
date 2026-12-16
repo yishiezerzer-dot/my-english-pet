@@ -3,7 +3,25 @@ import { ItemArt } from './ui'
 
 const floorWood = <g><rect y="210" width="400" height="90" fill="#e9c9a0" />{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <path key={i} d={`M${i * 60 - 20} 210 L${i * 80 - 70} 300`} stroke="#d9b488" strokeWidth="2" />)}</g>
 
-export function RoomBG({ room, wall = 'wall-pink', placed = [], night = false }: { room: RoomId; wall?: string; placed?: string[]; night?: boolean }) {
+// Portrait phones: extend each scene above (wall/sky) and below (floor) so the room fills a tall screen
+// without cropping it down to a narrow sliver.
+const EXT: Partial<Record<RoomId, [string, string]>> = {
+  kitchen: ['#fff3d6', '#ffd7b0'], bathroom: ['#d4f1ff', '#bfe6f7'], garden: ['#bfe9ff', '#6fd08a'], playground: ['#c9ecff', '#f2d6a2'],
+  clothes: ['#ffe3f1', '#f6c1dc'], toys: ['#e4f6ff', '#cde8a8'], adventure: ['#2e2a63', '#8f6bff'],
+}
+function TallExt({ room, wallTop }: { room: RoomId; wallTop: string }) {
+  const [top, floor] = room === 'bedroom' ? [wallTop, '#e9c9a0'] : EXT[room] || ['#fbe9f2', '#e9c9a0']
+  return <g>
+    <rect x="-200" y="-240" width="800" height="250" fill={top} />
+    <rect x="-200" y="290" width="800" height="120" fill={floor} />
+    {room === 'kitchen' && [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => <rect key={i} x={i * 40} y="-240" width="40" height="250" fill={i % 2 ? '#ffe9b8' : '#fff3d6'} />)}
+    {room === 'bathroom' && Array.from({ length: 8 }).map((_, i) => Array.from({ length: 5 }).map((__, j) => <rect key={i + '/' + j} x={i * 50 + 2} y={-(j + 1) * 44 + 2} width="46" height="40" rx="4" fill="#e9f8ff" />))}
+    {room === 'adventure' && Array.from({ length: 16 }).map((_, i) => <circle key={i} cx={(i * 89) % 400} cy={-((i * 61) % 200) - 6} r={(i % 3) + 1} fill="#fff" opacity=".7" />)}
+    {(room === 'garden' || room === 'playground') && <g fill="#fff" opacity=".9"><ellipse cx="250" cy="-90" rx="40" ry="14" /><ellipse cx="280" cy="-100" rx="28" ry="12" /><ellipse cx="120" cy="-170" rx="34" ry="12" /></g>}
+  </g>
+}
+
+export function RoomBG({ room, wall = 'wall-pink', placed = [], night = false, tall = false }: { room: RoomId; wall?: string; placed?: string[]; night?: boolean; tall?: boolean }) {
   const w = WALLS[wall] || WALLS['wall-pink']
   const body = (() => {
     switch (room) {
@@ -11,8 +29,8 @@ export function RoomBG({ room, wall = 'wall-pink', placed = [], night = false }:
         const pl = placed.map(itemById)
         const at = (kind: string) => pl.find((i) => i?.kind === kind)
         return <g>
-          <defs><linearGradient id="wl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={w.a} /><stop offset="1" stopColor={w.b} /></linearGradient></defs>
-          <rect width="400" height="220" fill="url(#wl)" />{floorWood}
+          <defs><linearGradient id={`wl-${wall}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={w.a} /><stop offset="1" stopColor={w.b} /></linearGradient></defs>
+          <rect width="400" height="220" fill={`url(#wl-${wall})`} />{floorWood}
           <g><rect x="40" y="38" width="96" height="92" rx="10" fill={night ? '#26325e' : '#bfe6ff'} stroke="#fff" strokeWidth="7" /><path d="M88 38v92M40 84h96" stroke="#fff" strokeWidth="5" />
             {night ? <g><circle cx="110" cy="62" r="12" fill="#fff6c9" /><circle cx="64" cy="108" r="2" fill="#fff" /><circle cx="76" cy="58" r="2" fill="#fff" /></g> : <circle cx="112" cy="62" r="11" fill="#ffe066" />}</g>
           <g transform="translate(262 150)"><rect x="0" y="20" width="120" height="48" rx="10" fill="#b69cff" /><rect x="0" y="0" width="120" height="30" rx="12" fill="#fff" /><rect x="6" y="6" width="40" height="22" rx="10" fill="#ffd9e8" /><rect x="-6" y="-10" width="14" height="80" rx="6" fill="#8d6bd8" /></g>
@@ -61,6 +79,7 @@ export function RoomBG({ room, wall = 'wall-pink', placed = [], night = false }:
         <g transform="translate(300 40)"><path d="M0 60 A60 60 0 0 1 120 60" fill="none" stroke="#ff7eb6" strokeWidth="9" /><path d="M10 60 A50 50 0 0 1 110 60" fill="none" stroke="#ffd23f" strokeWidth="9" /><path d="M20 60 A40 40 0 0 1 100 60" fill="none" stroke="#7fd6a0" strokeWidth="9" /></g></g>
     }
   })()
-  return <svg className="room-bg" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden>{body}{night && room === 'bedroom' && <rect width="400" height="300" fill="#12175a" opacity=".45" />}</svg>
+  return <svg className="room-bg" viewBox={tall ? '0 -200 400 560' : '0 0 400 300'} preserveAspectRatio={tall ? 'xMidYMax slice' : 'xMidYMid slice'} aria-hidden>
+    {tall && <TallExt room={room} wallTop={w.a} />}{body}{night && room === 'bedroom' && <rect x="-200" y="-240" width="800" height="650" fill="#12175a" opacity=".45" />}</svg>
 }
 function ItemSvg({ id }: { id: string }) { return <ItemArt item={itemById(id)} size={64} /> }
