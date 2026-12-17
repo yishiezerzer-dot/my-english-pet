@@ -16,9 +16,9 @@ import {
 } from './lines'
 
 const ROOM_INTRO: Record<Room, string> = {
-  kitchen: 'בַּמִּטְבָּח מַאֲכִילִים אֶת הָאַרְנָבוֹנָה. הַקְשִׁיבִי מָה הִיא רוֹצָה!',
+  kitchen: 'בַּמִּטְבָּח מַאֲכִילִים אֶת הָאַרְנָבוֹנֶת. הַקְשִׁיבִי מָה הִיא רוֹצָה!',
   bath: 'בָּאַמְבַּטְיָה רוֹחֲצִים. שַׁפְשְׁפִי עִם הַסְּפוֹג אֵיפֹה שֶׁהִיא אוֹמֶרֶת!',
-  living: 'בַּסָּלוֹן מְשַׂחֲקִים. הַקְשִׁיבִי לָאַרְנָבוֹנָה וּבַחֲרִי צַעֲצוּעַ!',
+  living: 'בַּסָּלוֹן מְשַׂחֲקִים. הַקְשִׁיבִי לָאַרְנָבוֹנֶת וּבַחֲרִי צַעֲצוּעַ!',
   garden: 'בַּגִּנָּה קוֹטְפִים. הַקְשִׁיבִי כַּמָּה וּבְאֵיזֶה צֶבַע!',
 }
 const introHeard = new Set<Room>()
@@ -166,7 +166,7 @@ export function Bath() {
     <div className="fp-tray fp-tray-bath">
       <span className="fp-sponge"><PIcon n="sponge" size={52} /></span>
       {part ? <span className="fp-scrub-meter"><i style={{ width: `${(scrub / 12) * 100}%` }} /></span>
-        : <He className="fp-tray-he">לַחֲצִי עַל הָאַרְנָבוֹנָה כְּדֵי לִרְחֹץ אוֹתָהּ</He>}
+        : <He className="fp-tray-he">לַחֲצִי עַל הָאַרְנָבוֹנֶת כְּדֵי לִרְחֹץ אוֹתָהּ</He>}
     </div>
   </>
 }

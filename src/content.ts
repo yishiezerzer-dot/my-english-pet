@@ -148,11 +148,11 @@ export const STORIES: Story[] = [
     { s: 'The hen can run!', he: 'הַתַּרְנְגֹלֶת יְכוֹלָה לָרוּץ!', pic: 'run' },
     { s: 'The fox is sad. The hen is not.', he: 'הַשּׁוּעָל עָצוּב. הַתַּרְנְגֹלֶת לֹא.', pic: 'fox' }],
     q: { he: 'מִי בָּרְחָה מֵהַשּׁוּעָל?', options: ['hen', 'cat', 'pig'], answer: 'hen' } },
-  { id: 'my-bunny', title: 'My Bunny', titleHe: 'הָאַרְנָבוֹנָה שֶׁלִּי', pages: [
+  { id: 'my-bunny', title: 'My Bunny', titleHe: 'הָאַרְנָבוֹנֶת שֶׁלִּי', pages: [
     { s: 'This is my pet.', he: 'זוֹ חַיַּת הַמַּחְמָד שֶׁלִּי.', pic: 'rabbit' },
     { s: 'She likes to hop.', he: 'הִיא אוֹהֶבֶת לִקְפֹּץ.', pic: 'jump' },
     { s: 'She has a red hat.', he: 'יֵשׁ לָהּ כּוֹבַע אָדֹם.', pic: 'red-hat' },
-    { s: 'I love my bunny!', he: 'אֲנִי אוֹהֶבֶת אֶת הָאַרְנָבוֹנָה שֶׁלִּי!', pic: 'heart' }],
+    { s: 'I love my bunny!', he: 'אֲנִי אוֹהֶבֶת אֶת הָאַרְנָבוֹנֶת שֶׁלִּי!', pic: 'heart' }],
     q: { he: 'אֵיזֶה כּוֹבַע יֵשׁ לָהּ?', options: ['red-hat', 'cap', 'crown'], answer: 'red-hat' } },
   { id: 'big-pig', title: 'The Big Pig', titleHe: 'הַחֲזִיר הַגָּדוֹל', pages: [
     { s: 'It is a big pig.', he: 'זֶה חֲזִיר גָּדוֹל.', pic: 'pig' },

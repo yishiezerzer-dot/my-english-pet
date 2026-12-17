@@ -15,7 +15,7 @@ export function Splash({ onStart }: { onStart: () => void }) {
       <div className="splash-sky" aria-hidden />
       <div className="col center grow enter">
         <h1 className="splash-title en">My English<br />Bunny</h1>
-        <He tap={false} className="splash-sub">לוֹמְדוֹת אַנְגְּלִית עִם אַרְנָבוֹנָה</He>
+        <He tap={false} className="splash-sub">לוֹמְדוֹת אַנְגְּלִית עִם אַרְנָבוֹנֶת</He>
         <Bunny color={BUNNY_COLORS[0]} mood="happy" anim="wave" size={190} />
         <Btn size="big" onClick={() => { enableAudio(); onStart() }}><Icon n="play" size={28} /> מַתְחִילוֹת</Btn>
       </div>
@@ -51,10 +51,10 @@ export function Adopt({ onDone }: { onDone: () => void }) {
   const { mut } = useGame()
   const [color, setColor] = useState(BUNNY_COLORS[0])
   const [name, setName] = useState(BUNNY_NAMES[0])
-  useEffect(() => { const t = setTimeout(() => sayHe('זוֹ הָאַרְנָבוֹנָה שֶׁלָּךְ! הִיא תִּלְמַד אִתָּךְ אַנְגְּלִית. בַּחֲרִי לָהּ צֶבַע וְשֵׁם.'), 400); return () => clearTimeout(t) }, [])
+  useEffect(() => { const t = setTimeout(() => sayHe('זוֹ הָאַרְנָבוֹנֶת שֶׁלָּךְ! הִיא תִּלְמַד אִתָּךְ אַנְגְּלִית. בַּחֲרִי לָהּ צֶבַע וְשֵׁם.'), 400); return () => clearTimeout(t) }, [])
   return (
     <Screen>
-      <TopBar title="הָאַרְנָבוֹנָה שֶׁלִּי" />
+      <TopBar title="הָאַרְנָבוֹנֶת שֶׁלִּי" />
       <div className="col grow enter" style={{ alignItems: 'center' }}>
         <Bunny color={color} mood="excited" anim="hop" size={170} />
         <div className="sheet col" style={{ width: '100%' }}>

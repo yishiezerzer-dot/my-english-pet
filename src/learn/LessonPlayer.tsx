@@ -148,7 +148,7 @@ function Reward({ r, onDone }: { r: Result; onDone: () => void }) {
       if (!on) return
       sfx('coin')
       await sayHe(r.stars === 3 ? 'וַאוּ! שְׁלוֹשָׁה כּוֹכָבִים! סִיַּמְתְּ אֶת הַשִּׁעוּר!' : 'כָּל הַכָּבוֹד! סִיַּמְתְּ אֶת הַשִּׁעוּר!', quiet)
-      if (on && r.levelUp) { confetti(); await sayHe('הָאַרְנָבוֹנָה שֶׁלָּךְ עָלְתָה שָׁלָב!', quiet) }
+      if (on && r.levelUp) { confetti(); await sayHe('הָאַרְנָבוֹנֶת שֶׁלָּךְ עָלְתָה שָׁלָב!', quiet) }
     })()
     return () => { on = false }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
