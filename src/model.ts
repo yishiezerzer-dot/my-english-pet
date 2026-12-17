@@ -1,0 +1,81 @@
+// Saved data (localStorage, per device). One profile per girl; each has her own bunny and path.
+import { PATH } from './curriculum'
+
+export type ProfileId = 'coral' | 'shanel'
+export const PROFILES: { id: ProfileId; he: string }[] = [{ id: 'coral', he: 'קוֹרָל' }, { id: 'shanel', he: 'שַׁנֶל' }]
+
+export interface SkillState { ok: number; miss: number; streak: number; box: number; due: number; last: number }
+export interface Needs { hunger: number; fun: number; clean: number; energy: number; t: number }
+export interface Profile {
+  id: ProfileId
+  adopted: boolean
+  bunny: { name: string; color: string; worn: string[] }   // worn = item ids (one per slot)
+  needs: Needs
+  coins: number
+  xp: number                                               // from learning only: drives the bunny level
+  inv: Record<string, number>                              // owned items -> count (food is used up, the rest is 1)
+  home: { placed: string[]; wall: string }
+  lessons: Record<string, { stars: 0 | 1 | 2 | 3; plays: number; best: number }> // best = % correct first try
+  skills: Record<string, SkillState>                       // keys: letter:s, sound:s, case:s, trace:s, word:cat, sight:the, sentence:<text>
+  days: string[]                                           // local dates (YYYY-MM-DD) with a finished lesson: streak
+  todayLessons: Record<string, number>                     // date -> lessons finished that day (daily goal = 1)
+  seen: string[]                                           // one-time intros already shown (tips, unlock messages)
+  created: number
+}
+export interface Settings { narr: number; music: number; sfx: number; mic: boolean }
+export interface DB { v: 2; profiles: Partial<Record<ProfileId, Profile>>; settings: Settings; current: ProfileId | null; team: { week: string; done: Record<ProfileId, number>; claimed: boolean } }
+
+export const DAY = 864e5
+export const today = () => new Date().toLocaleDateString('en-CA')
+export const weekKey = (d = new Date()) => { const t = new Date(d); t.setDate(t.getDate() - t.getDay()); return t.toLocaleDateString('en-CA') } // week starts Sunday
+
+export function newProfile(id: ProfileId): Profile {
+  return {
+    id, adopted: false, bunny: { name: '', color: '#fbf6ee', worn: [] },
+    needs: { hunger: 70, fun: 70, clean: 80, energy: 80, t: Date.now() }, coins: 10, xp: 0,
+    inv: { carrot: 1, lettuce: 1, water: 1, ball: 1 }, home: { placed: [], wall: 'cream' },
+    lessons: {}, skills: {}, days: [], todayLessons: {}, seen: [], created: Date.now(),
+  }
+}
+export const newDB = (): DB => ({ v: 2, profiles: {}, settings: { narr: 1, music: 0.25, sfx: 0.7, mic: true }, current: null, team: { week: weekKey(), done: { coral: 0, shanel: 0 }, claimed: false } })
+
+// ---------- skills (spaced repetition: right answers push the next review further away) ----------
+const INTERVALS = [0, 0.02, 1, 2, 4, 8, 16] // days
+export function record(p: Profile, key: string, ok: boolean) {
+  const s = (p.skills[key] ??= { ok: 0, miss: 0, streak: 0, box: 0, due: 0, last: 0 })
+  s.last = Date.now()
+  if (ok) { s.ok++; s.streak++; s.box = Math.min(6, s.box + 1) } else { s.miss++; s.streak = 0; s.box = Math.max(0, s.box - 1) }
+  s.due = Date.now() + INTERVALS[s.box] * DAY
+}
+export const known = (p: Profile, key: string) => { const s = p.skills[key]; return !!s && s.ok >= 3 && s.streak >= 2 }
+/** Items due for review first (weak or overdue), then the rest. */
+export function reviewOrder<T>(p: Profile, items: T[], key: (t: T) => string): T[] {
+  const now = Date.now(), w = (t: T) => { const s = p.skills[key(t)]; return !s ? 2 : (s.due <= now ? 3 : 0) + (s.streak < 2 ? 2 : 0) + Math.random() }
+  return [...items].sort((a, b) => w(b) - w(a))
+}
+
+// ---------- path progress ----------
+/** Index of the next lesson to play (first lesson without a star), or PATH.length when everything is done. */
+export const nextLessonIndex = (p: Profile) => { const i = PATH.findIndex((l) => !p.lessons[l.id]?.stars); return i < 0 ? PATH.length : i }
+export const isUnlocked = (p: Profile, i: number) => i <= nextLessonIndex(p)
+export const lettersMet = (p: Profile): string[] => { const i = nextLessonIndex(p); return i === 0 ? [] : PATH[Math.min(i, PATH.length) - 1].letters }
+export const starsFor = (pct: number): 1 | 2 | 3 => (pct >= 90 ? 3 : pct >= 65 ? 2 : 1)
+export function streak(p: Profile): number {
+  const set = new Set(p.days); let n = 0; const d = new Date()
+  if (!set.has(today())) d.setDate(d.getDate() - 1) // today not done yet: the streak still counts until tonight
+  while (set.has(d.toLocaleDateString('en-CA'))) { n++; d.setDate(d.getDate() - 1) }
+  return n
+}
+export const dailyDone = (p: Profile) => (p.todayLessons[today()] ?? 0) >= 1
+
+// ---------- bunny level (from learning) and needs ----------
+export function bunnyLevel(xp: number) { let level = 1, need = 40, left = xp; while (left >= need) { left -= need; level++; need += 25 } return { level, into: left, need } }
+export const XP = { lesson: 20, perStar: 10, freePlayRound: 3 }
+export const COINS = { lesson: 8, perStar: 3, freePlayRound: 2 }
+export function refreshNeeds(p: Profile) {
+  const hrs = Math.min(48, (Date.now() - p.needs.t) / 36e5), n = p.needs
+  // Needs drift down slowly and never below a comfortable floor: the bunny is never sick or sad for long.
+  n.hunger = Math.max(35, n.hunger - hrs * 4); n.fun = Math.max(35, n.fun - hrs * 3)
+  n.clean = Math.max(40, n.clean - hrs * 2); n.energy = Math.max(40, n.energy - hrs * 2); n.t = Date.now()
+}
+export const TEAM_GOAL = 8 // lessons per week, both girls together: unlocks a shared bunny party

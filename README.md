@@ -24,13 +24,15 @@ Use Chrome or Edge (best Hebrew and English speech voices). Tap once on the firs
   ```
   Without BlueTTS, the script falls back to the edge-tts voices "Hila" and "Ava". `--force-he` regenerates all Hebrew lines, `--force-en` all English, `--force` everything.
 - Anything without a recording (e.g. a pet name typed by hand) falls back to browser speech synthesis.
-- Hebrew narration and English words use browser speech synthesis only as that fallback. If no Hebrew voice exists, the game shows Hebrew captions and the dashboard says so.
-- Isolated phoneme recordings are NOT included. Until you add them, the game uses a synthesized fallback ("buh", "sss") that is only an approximation.
-- Add recorded files in `public/audio/` (see `public/audio/README.txt`): `phonemes/b.mp3` (the sound /b/), `letters/b.mp3` (the name "bee"), `words/apple.mp3`. They are picked up automatically; the parent dashboard shows how many of 26 phonemes are recorded.
-- The microphone in "Listen & Repeat" only records and plays back locally. Nothing is uploaded or analysed, and nobody is graded on it.
+- Isolated phoneme recordings are NOT included. Until you add them, the game uses a synthesized fallback ("buh", "sss") that is only an approximation. Add them as `public/audio/phonemes/b.mp3` etc.; they are picked up automatically.
+- The optional "say it" step (turn on in settings) only records and plays back locally. Nothing is uploaded or graded.
 
 ## Layout
-- `src/data.ts` letters, words, vocabulary, shop, rooms: add content here
-- `src/engine.ts` adaptive logic (skills, spaced repetition, mastery, session planning inputs)
-- `src/questions.tsx`, `src/Games.tsx`, `src/Play.tsx` mini-games and the daily session
-- `src/Home.tsx` pet care, rooms, shop; `src/Dashboard.tsx` adult dashboard (hold the gear button for 2 seconds)
+- `src/content.ts` letters (phonics order), words, sight words, sentences, stories, vocabulary, shop items: add content here
+- `src/curriculum.ts` the lesson path (letters, words, sight words, sentences, stories) and its step types
+- `src/model.ts`, `src/state.tsx` two profiles, progress, stars, streak, coins, bunny level, spaced repetition
+- `src/learn/` path map, lesson player and one component per step type (`steps/`)
+- `src/play/` free play: the bunny's home, care in English, wardrobe, shop, mini-games, team party
+- `src/art/` storybook watercolour SVG art: the bunny, word pictures, shop items, room scenes
+- `src/screens/` start, profile, adopt, hub, settings (hold the gear for 2 seconds); `src/theme.css`, `src/kit.tsx` design system
+- `docs/OVERHAUL.md` design and content rules

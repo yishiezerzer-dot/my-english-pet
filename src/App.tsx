@@ -1,42 +1,37 @@
 import { useEffect, useState } from 'react'
-import { GameProvider, useGame } from './store'
-import { Adopt, ProfilePick, Splash } from './Onboarding'
-import { Home } from './Home'
-import { Session, SoloGame } from './Play'
-import { Dashboard } from './Dashboard'
-import { CaptionHost, ConfettiHost, ToastHost } from './ui'
-import { audioEnabled, sayHe, stopSpeaking } from './audio'
+import { GameProvider, useGame } from './state'
+import { CaptionHost, PetalHost } from './kit'
+import { ArtDefs } from './art/Pic'
+import { stopSpeaking } from './audio'
+import { Splash, ProfilePick, Adopt, Hub, Settings } from './screens/Start'
+import { PathMap, LessonPlayer } from './learn'
+import { BunnyHome } from './play'
 
-type Route = { n: 'splash' } | { n: 'profile' } | { n: 'adopt' } | { n: 'home' } | { n: 'session' } | { n: 'solo'; g: string } | { n: 'dash' }
-
-let greeted: string | null = null // greet once per launch (per child), not after every game
+export type Route = { n: 'splash' } | { n: 'profile' } | { n: 'hub' } | { n: 'map' } | { n: 'lesson'; id: string } | { n: 'home' } | { n: 'settings' }
 
 function Router() {
   const { p, select } = useGame()
   const [r, setR] = useState<Route>({ n: 'splash' })
-  const go = (n: Route) => { stopSpeaking(); setR(n) }
-  useEffect(() => { if (r.n === 'home' && p && audioEnabled() && greeted !== p.id) { greeted = p.id; const t = setTimeout(() => sayHe(`שלום! אני ${p.pet.name}. בואי נשחק!`), 600); return () => clearTimeout(t) } }, [r.n]) // eslint-disable-line
+  const go = (n: Route) => { stopSpeaking(); setR(n); window.scrollTo(0, 0) }
+  useEffect(() => { if (r.n !== 'splash' && r.n !== 'profile' && !p) setR({ n: 'profile' }) }, [r.n, p])
+  if (r.n === 'splash') return <Splash onStart={() => go({ n: 'profile' })} />
+  if (r.n === 'profile' || !p) return <ProfilePick onPick={() => go({ n: 'hub' })} />
+  if (!p.adopted) return <Adopt onDone={() => go({ n: 'hub' })} />
   switch (r.n) {
-    case 'splash': return <Splash onStart={() => go({ n: 'profile' })} />
-    case 'profile': return <ProfilePick onPick={() => setTimeout(() => go({ n: 'home' }), 0)} />
-    default: break
-  }
-  if (!p) return <ProfilePick onPick={() => go({ n: 'home' })} />
-  if (!p.adopted && r.n !== 'dash') return <Adopt onDone={() => go({ n: 'home' })} />
-  switch (r.n) {
-    case 'adopt': return <Adopt onDone={() => go({ n: 'home' })} />
-    case 'session': return <Session onExit={() => go({ n: 'home' })} />
-    case 'solo': return <SoloGame game={r.g} onExit={() => go({ n: 'home' })} />
-    case 'dash': return <Dashboard onClose={() => go({ n: 'home' })} />
-    default: return <Home onSession={() => go({ n: 'session' })} onSolo={(g) => go({ n: 'solo', g })} onParent={() => go({ n: 'dash' })} onSwitch={() => { select(null); go({ n: 'profile' }) }} />
+    case 'map': return <PathMap onPlay={(id) => go({ n: 'lesson', id })} onBack={() => go({ n: 'hub' })} />
+    case 'lesson': return <LessonPlayer lessonId={r.id} onExit={() => go({ n: 'map' })} onDone={() => go({ n: 'map' })} />
+    case 'home': return <BunnyHome onBack={() => go({ n: 'hub' })} onPath={() => go({ n: 'map' })} />
+    case 'settings': return <Settings onClose={() => go({ n: 'hub' })} />
+    default: return <Hub onPath={() => go({ n: 'map' })} onHome={() => go({ n: 'home' })} onSettings={() => go({ n: 'settings' })} onSwitch={() => { select(null); go({ n: 'profile' }) }} />
   }
 }
 
 export default function App() {
   return (
     <GameProvider>
-      <div className="app"><Router /></div>
-      <CaptionHost /><ConfettiHost /><ToastHost />
+      <ArtDefs />
+      <Router />
+      <CaptionHost /><PetalHost />
     </GameProvider>
   )
 }

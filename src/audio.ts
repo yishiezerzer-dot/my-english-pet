@@ -1,5 +1,5 @@
 // Audio: Hebrew narration + English speech (browser speechSynthesis), optional recorded assets, synthesized SFX + gentle music.
-import { LETTERS } from './data'
+import { LETTERS } from './content'
 
 type Vol = { narr: number; music: number; sfx: number; slow: boolean }
 const vol: Vol = { narr: 1, music: 0.3, sfx: 0.7, slow: false }
@@ -45,10 +45,12 @@ function asset(path: string): Promise<string | null> {
   }
   return assetCache.get(path)!
 }
-/** Stable file key for a Hebrew line: FNV-1a (32-bit) over the UTF-8 bytes of the whitespace-normalised text. Must match scripts/gen_audio.py. */
+/** Stable file key for a Hebrew line: FNV-1a (32-bit) over the UTF-8 bytes of the whitespace-normalised text
+ *  without niqqud (so adding vowel marks to a line keeps its recording). Must match scripts/gen_audio.py. */
+export const stripNiqqud = (t: string) => t.replace(/[֑-ׇ]/g, '')
 export function heKey(text: string): string {
   let h = 0x811c9dc5
-  for (const b of new TextEncoder().encode(text.trim().replace(/\s+/g, ' '))) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0 }
+  for (const b of new TextEncoder().encode(stripNiqqud(text).trim().replace(/\s+/g, ' '))) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0 }
   return h.toString(16).padStart(8, '0')
 }
 export async function recordedCount(): Promise<number> { const m = await manifestP; return m ? m.size : 0 }
@@ -115,16 +117,19 @@ export function enableAudio() {
   startMusic()
 }
 export const audioEnabled = () => enabled
-export function stopSpeaking() { token++; cancelTts(); current?.pause(); duck(false) }
+let captionOwner = 0
+export function stopSpeaking() { token++; cancelTts(); current?.pause(); duck(false); if (captionOwner) { captionOwner = 0; emit('caption', '') } }
 
 // ---------- public speaking API ----------
 export async function sayHe(text: string, opts: { caption?: boolean } = {}) {
   const my = ++token; cancelTts()
-  if (opts.caption !== false) emit('caption', text)
+  if (opts.caption === true) { captionOwner = my; emit('caption', text) } // every screen already shows its line, so captions are opt-in
   duck(true)
   const f = await asset(`he/${heKey(text)}.mp3`)
   if (f) await playUrl(f, my); else await utter(text, 'he-IL', 0.92, my)
-  if (my === token) { duck(false); setTimeout(() => emit('caption', ''), 1200) }
+  if (my === token) duck(false)
+  // clear our caption unless a newer line has put up its own
+  setTimeout(() => { if (captionOwner === my) { captionOwner = 0; emit('caption', '') } }, my === token ? 1200 : 0)
 }
 async function enPart(text: string, my: number, slow = false) {
   if (my !== token) return
@@ -191,7 +196,7 @@ function tone(freq: number, t0: number, dur: number, type: OscillatorType, gain:
   const o = a.createOscillator(), g = a.createGain()
   o.type = type; o.frequency.value = freq
   g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(gain, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
-  o.connect(g); g.connect(dest || a.destination); o.start(t0); o.stop(t0 + dur + 0.05)
+  o.connect(g); g.connect(dest || a.destination); try { o.start(t0); o.stop(t0 + dur + 0.05) } catch { /* context not running yet */ }
 }
 export type Sfx = 'tap' | 'good' | 'coin' | 'pop' | 'cheer' | 'whoosh' | 'oops' | 'munch' | 'splash' | 'buy' | 'sparkle'
 export function sfx(name: Sfx) {

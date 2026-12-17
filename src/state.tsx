@@ -1,0 +1,70 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { newDB, newProfile, record, refreshNeeds, starsFor, today, weekKey, COINS, XP, type DB, type Profile, type ProfileId } from './model'
+import { setVolumes, sfx } from './audio'
+
+const KEY = 'my-english-pet-v2'
+function load(): DB {
+  try {
+    const raw = localStorage.getItem(KEY)
+    if (raw) {
+      const d = JSON.parse(raw) as DB
+      if (d?.v === 2) {
+        for (const p of Object.values(d.profiles)) if (p) { Object.assign(p, { ...newProfile(p.id), ...p }); refreshNeeds(p) }
+        if (d.team?.week !== weekKey()) d.team = newDB().team
+        if (d.current && !d.profiles[d.current]) d.current = null
+        return { ...newDB(), ...d }
+      }
+    }
+  } catch { /* unreadable: start fresh */ }
+  return newDB()
+}
+
+export interface LessonResult { lessonId: string; firstTry: number; total: number } // answers right on the first try / questions asked
+interface Ctx {
+  db: DB
+  p: Profile | null                              // the girl who is playing now
+  mut: (fn: (p: Profile) => void) => void        // change her profile (saved automatically)
+  mutDb: (fn: (d: DB) => void) => void
+  select: (id: ProfileId | null) => void
+  answer: (skill: string, ok: boolean) => void   // record one answer for spaced repetition
+  finishLesson: (r: LessonResult) => { stars: 1 | 2 | 3; coins: number; xp: number; levelUp: boolean }
+  earn: (coins: number, xp?: number) => void      // free play rewards
+}
+const C = createContext<Ctx>(null as unknown as Ctx)
+export const useGame = () => useContext(C)
+
+export function GameProvider({ children }: { children: ReactNode }) {
+  const [db, setDb] = useState<DB>(load)
+  useEffect(() => { try { localStorage.setItem(KEY, JSON.stringify(db)) } catch { /* storage blocked */ } }, [db])
+  useEffect(() => setVolumes({ narr: db.settings.narr, music: db.settings.music, sfx: db.settings.sfx }), [db.settings])
+  const mutDb = useCallback((fn: (d: DB) => void) => setDb((d) => { const n = JSON.parse(JSON.stringify(d)) as DB; fn(n); return n }), [])
+  const mut = useCallback((fn: (p: Profile) => void) => mutDb((d) => { const p = d.current && d.profiles[d.current]; if (p) fn(p) }), [mutDb])
+  const p = db.current ? db.profiles[db.current] ?? null : null
+  const select = useCallback((id: ProfileId | null) => mutDb((d) => { d.current = id; if (id) { const pr = (d.profiles[id] ??= newProfile(id)); refreshNeeds(pr) } }), [mutDb])
+  const answer = useCallback((skill: string, ok: boolean) => mut((pr) => record(pr, skill, ok)), [mut])
+  const earn = useCallback((coins: number, xp = 0) => { if (coins > 0) sfx('coin'); mut((pr) => { pr.coins += coins; pr.xp += xp }) }, [mut])
+  const finishLesson = useCallback((r: LessonResult) => {
+    const pct = r.total ? Math.round((r.firstTry / r.total) * 100) : 100
+    const stars = starsFor(pct)
+    const prev = p?.lessons[r.lessonId]
+    const firstTime = !prev?.stars
+    const coins = COINS.lesson + stars * COINS.perStar
+    const xp = firstTime ? XP.lesson + stars * XP.perStar : Math.max(0, stars - (prev?.stars ?? 0)) * XP.perStar + 5
+    const lvl = (x: number) => { let l = 1, need = 40, left = x; while (left >= need) { left -= need; l++; need += 25 } return l }
+    const levelUp = !!p && lvl(p.xp + xp) > lvl(p.xp)
+    mutDb((d) => {
+      const pr = d.current && d.profiles[d.current]; if (!pr) return
+      const L = (pr.lessons[r.lessonId] ??= { stars: 0, plays: 0, best: 0 })
+      L.plays++; L.best = Math.max(L.best, pct); L.stars = Math.max(L.stars, stars) as 1 | 2 | 3
+      pr.coins += coins; pr.xp += xp
+      const t = today()
+      if (!pr.days.includes(t)) pr.days.push(t)
+      pr.todayLessons[t] = (pr.todayLessons[t] ?? 0) + 1
+      if (d.team.week !== weekKey()) d.team = { week: weekKey(), done: { coral: 0, shanel: 0 }, claimed: false }
+      d.team.done[pr.id] = (d.team.done[pr.id] ?? 0) + 1
+    })
+    return { stars, coins, xp, levelUp }
+  }, [mutDb, p])
+  const v = useMemo(() => ({ db, p, mut, mutDb, select, answer, finishLesson, earn }), [db, p, mut, mutDb, select, answer, finishLesson, earn])
+  return <C.Provider value={v}>{children}</C.Provider>
+}

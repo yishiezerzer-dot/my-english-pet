@@ -1,5 +1,0 @@
-export { FeedGame } from './FeedGame'
-export { AlphabetHop } from './AlphabetHop'
-export { BunnySays } from './BunnySays'
-export { Balloons } from './Balloons'
-export { PET_GAME_META, PET_GAMES } from './meta'

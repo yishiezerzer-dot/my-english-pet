@@ -40,9 +40,12 @@ def norm(t: str) -> str:
     return re.sub(r'\s+', ' ', t.strip())
 
 
-def he_key(t: str) -> str:  # must match heKey() in src/audio.ts
+NIQQUD = re.compile(r'[֑-ׇ]')
+
+
+def he_key(t: str) -> str:  # must match heKey() in src/audio.ts: niqqud is ignored, so the voice can read the pointed text
     h = 0x811C9DC5
-    for b in norm(t).encode('utf-8'):
+    for b in norm(NIQQUD.sub('', t)).encode('utf-8'):
         h = ((h ^ b) * 0x01000193) & 0xFFFFFFFF
     return f'{h:08x}'
 
@@ -66,34 +69,23 @@ def hebrew_lines(code: str) -> set[str]:
         s = next(g for g in m.groups() if g is not None)
         if HEB.search(s) and '${' not in s:
             lines.add(norm(s))
-    # template lines built at runtime: expand every value they can take
-    pets = str_list(code, 'PET_NAMES')
-    rooms = re.findall(r"\{\s*id:\s*'(\w+)',\s*he:\s*'([^']+)'", code[code.find('export const ROOMS'):][:3000])
-    for n in pets:
-        lines.add(f'שלום! אני {n}. בואי נשחק!')
-    for n in range(1, 21):
-        t = f'כל הכבוד! קיבלת {n} מטבעות!'
-        lines.add(t)
-        SPOKEN[t] = 'כל הכבוד! קיבלת מטבע אחד!' if n == 1 else f'כל הכבוד! קיבלת {NUM_M[n]} מטבעות!'
-    for rid, he in rooms:
-        if rid != 'adventure':
-            lines.add(f'ברוכה הבאה ל{he}.')
+    # template lines built at runtime: a line whose only placeholders are the bunny's name is recorded for every name
+    names = CONTENT['names']
     for m in re.finditer(r'sayHe\(`([^`]*\$\{[^`]*)`', code):
-        known = ('שלום! אני ${', 'כל הכבוד! קיבלת ${', 'ברוכה הבאה ל${')
-        if not m.group(1).startswith(known):
-            print('  ! dynamic Hebrew line not pre-recorded (uses device voice):', m.group(1))
+        t = m.group(1)
+        holes = re.findall(r'\$\{([^}]*)\}', t)
+        if all('name' in h.lower() for h in holes):
+            for n in names:
+                lines.add(norm(re.sub(r'\$\{[^}]*\}', n, t)))
+        else:
+            print('  ! dynamic Hebrew line not pre-recorded (uses device voice):', t)
     return {l for l in lines if len(EMOJI.sub('', l).strip()) > 1}
 
 
 def english_lines(code: str) -> set[str]:
-    out = set()
-    for m in re.finditer(r"\b(?:en|w|s|word)\s*:\s*(?:'([^'\n]+)'|\"([^\"\n]+)\")", code):
+    out = set(CONTENT['en'])  # everything in src/content.ts
+    for m in re.finditer(r"sayEn\(\s*(?:'([^'\n]+)'|\"([^\"\n]+)\")", code):  # plus literal lines in the screens
         out.add(m.group(1) or m.group(2))
-    # VOCAB helpers in data.ts: v('food', 'apple', ...) and num(7, 'seven', ...)
-    for m in re.finditer(r"\b(?:v\(\s*'\w+'|num\(\s*\d+)\s*,\s*'([^']+)'", code):
-        out.add(m.group(1))
-    for m in re.finditer(r"sayEn\(\s*'([^']+)'", code):
-        out.add(m.group(1))
     words = set()
     for t in out:  # sentence games let the child tap single words
         if ' ' in t:
@@ -103,7 +95,12 @@ def english_lines(code: str) -> set[str]:
 
 
 def letters(code: str) -> dict[str, str]:
-    return dict(re.findall(r"^\s*([a-z]): \{ name: '([^']+)'", code, re.M))
+    return CONTENT['letters']
+
+
+# English words, letter names and bunny names straight from src/content.ts (Node runs the TypeScript directly)
+CONTENT = json.loads(subprocess.run(['node', '--experimental-strip-types', '--no-warnings', str(ROOT / 'scripts' / 'dump_content.ts')],
+                                    capture_output=True, text=True, encoding='utf-8', check=True, cwd=ROOT).stdout)
 
 
 async def tts(text: str, voice: str, rate: str, path: Path, sem: asyncio.Semaphore):
@@ -124,8 +121,13 @@ async def main(force: bool, force_he: bool, force_en: bool):
     code = sources()
     jobs: list[tuple[str, str, Path]] = []  # (kind, text, path); kind is a key of BLUE
     want: dict[str, set[str]] = {'he': set(), 'words': set(), 'letters': set()}
+    best: dict[str, str] = {}  # one clip per key: prefer the pointed (niqqud) spelling, the voice reads it more accurately
     for line in sorted(hebrew_lines(code)):
-        f = f'{he_key(line)}.mp3'; want['he'].add(f)
+        k = he_key(line)
+        if k not in best or (NIQQUD.search(line) and not NIQQUD.search(best[k])):
+            best[k] = line
+    for k, line in sorted(best.items()):
+        f = f'{k}.mp3'; want['he'].add(f)
         jobs.append(('he', EMOJI.sub('', SPOKEN.get(line, line)).strip(), OUT / 'he' / f))
     for t in sorted(english_lines(code)):
         f = f'{slug(t)}.mp3'
