@@ -10,11 +10,14 @@ It scans src/ for Hebrew lines and English words, writes MP3s to public/audio/
 (he/<key>.mp3, words/<slug>.mp3, letters/<l>.mp3) and public/audio/manifest.json.
 Files in public/audio/phonemes/ are never touched: record those yourself (see README).
 """
-import asyncio, json, re, sys
+import asyncio, json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 
 import edge_tts
 
+# Hebrew uses BlueTTS (voice "maya", https://github.com/maxmelichov/BlueTTS) when its folder exists,
+# otherwise the edge-tts voice below. Set BLUETTS_DIR if BlueTTS is not next to this project.
+BLUETTS = Path(os.environ.get('BLUETTS_DIR', Path(__file__).resolve().parents[2] / 'BlueTTS'))
 HE_VOICE, HE_RATE = 'he-IL-HilaNeural', '-8%'
 EN_VOICE, EN_RATE = 'en-US-AvaNeural', '-12%'
 LETTER_RATE = '-20%'
@@ -26,7 +29,9 @@ STR = re.compile(r"'((?:[^'\\\n]|\\.)*)'|\"((?:[^\"\\\n]|\\.)*)\"|`((?:[^`\\]|\\
 EMOJI = re.compile(r'[\U0001F000-\U0001FFFF☀-➿️‍]')
 
 # Pronunciation fixes: key text (exactly as in the code) -> what the voice should say.
-NUM_M = {1: 'אחד', 2: 'שניים', 3: 'שלושה', 4: 'ארבעה', 5: 'חמישה', 6: 'שישה', 7: 'שבעה', 8: 'שמונה', 9: 'תשעה', 10: 'עשרה'}
+NUM_M = {2: 'שניים', 3: 'שלושה', 4: 'ארבעה', 5: 'חמישה', 6: 'שישה', 7: 'שבעה', 8: 'שמונה', 9: 'תשעה', 10: 'עשרה',
+         11: 'אחד עשר', 12: 'שנים עשר', 13: 'שלושה עשר', 14: 'ארבעה עשר', 15: 'חמישה עשר', 16: 'שישה עשר',
+         17: 'שבעה עשר', 18: 'שמונה עשר', 19: 'תשעה עשר', 20: 'עשרים'}
 SPOKEN: dict[str, str] = {}
 
 
@@ -68,8 +73,7 @@ def hebrew_lines(code: str) -> set[str]:
     for n in range(1, 21):
         t = f'כל הכבוד! קיבלת {n} מטבעות!'
         lines.add(t)
-        if n in NUM_M:
-            SPOKEN[t] = f'כל הכבוד! קיבלת {NUM_M[n]} מטבעות!'
+        SPOKEN[t] = 'כל הכבוד! קיבלת מטבע אחד!' if n == 1 else f'כל הכבוד! קיבלת {NUM_M[n]} מטבעות!'
     for rid, he in rooms:
         if rid != 'adventure':
             lines.add(f'ברוכה הבאה ל{he}.')
@@ -115,7 +119,7 @@ async def tts(text: str, voice: str, rate: str, path: Path, sem: asyncio.Semapho
                 await asyncio.sleep(1.5 * (attempt + 1))
 
 
-async def main(force: bool):
+async def main(force: bool, force_he: bool):
     code = sources()
     jobs: list[tuple[str, str, str, Path]] = []
     want: dict[str, set[str]] = {'he': set(), 'words': set(), 'letters': set()}
@@ -137,8 +141,19 @@ async def main(force: bool):
         for old in (OUT / d).glob('*.mp3'):
             if old.name not in want[d]:
                 old.unlink()  # line was removed/reworded in the code
-    todo = [j for j in jobs if force or not j[3].exists()]
+    todo = [j for j in jobs if force or (force_he and j[1] == HE_VOICE) or not j[3].exists()]
     print(f'{len(want["he"])} Hebrew lines, {len(want["words"])} English words, {len(want["letters"])} letter names; generating {len(todo)}')
+    if (BLUETTS / 'bluev3_onnx').is_dir():
+        he = [j for j in todo if j[1] == HE_VOICE]
+        todo = [j for j in todo if j[1] != HE_VOICE]
+        if he:
+            with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
+                json.dump([[t, str(p)] for t, _, _, p in he], f, ensure_ascii=False)
+            subprocess.run(['uv', 'run', '--project', str(BLUETTS), 'python', str(ROOT / 'scripts' / 'blue_he.py'),
+                            str(BLUETTS / 'bluev3_onnx'), f.name], check=True, cwd=BLUETTS)
+            os.unlink(f.name)
+    else:
+        print('  BlueTTS not found: Hebrew uses edge-tts', HE_VOICE)
     sem = asyncio.Semaphore(6)
     await asyncio.gather(*(tts(*j, sem) for j in todo))
 
@@ -149,4 +164,4 @@ async def main(force: bool):
 
 
 if __name__ == '__main__':
-    asyncio.run(main('--force' in sys.argv))
+    asyncio.run(main('--force' in sys.argv, '--force-he' in sys.argv))

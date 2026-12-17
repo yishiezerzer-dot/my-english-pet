@@ -11,13 +11,18 @@ npm run build    # production build in dist/ (serve it over http, not file://)
 Use Chrome or Edge (best Hebrew and English speech voices). Tap once on the first screen to enable audio.
 
 ## Audio
-- Recorded voice: every Hebrew line (female voice "Hila") and every English word, phrase and letter name (voice "Ava") is pre-generated as MP3 into `public/audio/` with Microsoft neural voices via edge-tts, and listed in `public/audio/manifest.json`. After changing or adding any Hebrew line or English word, regenerate (only new lines are created):
+- Recorded voice: every Hebrew line is pre-generated as MP3 into `public/audio/` with [BlueTTS](https://github.com/maxmelichov/BlueTTS) (MIT), voice "maya" (BlueV3 voices are LibriTTS-R speakers, CC BY 4.0). Every English word, phrase and letter name uses the Microsoft neural voice "Ava" via edge-tts. All clips are listed in `public/audio/manifest.json`. After changing or adding any Hebrew line or English word, regenerate (only new lines are created):
   ```
+  # once: BlueTTS next to this folder (or set BLUETTS_DIR), see its README
+  cd ..; git clone https://github.com/maxmelichov/BlueTTS.git; cd BlueTTS; uv sync
+  uv run python -c "from huggingface_hub import snapshot_download as d; d('notmax123/BlueV3-onnx', allow_patterns=['onnx/*', 'voices/*', 'frontend/*'], local_dir='bluev3_onnx')"
+  # once: in this folder
   python -m venv .venv
   .venv\Scripts\python -m pip install edge-tts
+  # every time
   .venv\Scripts\python scripts\gen_audio.py
   ```
-  Change the voices at the top of `scripts/gen_audio.py` (then run with `--force`).
+  Without BlueTTS, Hebrew falls back to the edge-tts voice "Hila". `--force-he` regenerates all Hebrew lines, `--force` everything.
 - Anything without a recording (e.g. a pet name typed by hand) falls back to browser speech synthesis.
 - Hebrew narration and English words use browser speech synthesis only as that fallback. If no Hebrew voice exists, the game shows Hebrew captions and the dashboard says so.
 - Isolated phoneme recordings are NOT included. Until you add them, the game uses a synthesized fallback ("buh", "sss") that is only an approximation.
