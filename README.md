@@ -11,7 +11,7 @@ npm run build    # production build in dist/ (serve it over http, not file://)
 Use Chrome or Edge (best Hebrew and English speech voices). Tap once on the first screen to enable audio.
 
 ## Audio
-- Recorded voice: every Hebrew line is pre-generated as MP3 into `public/audio/` with [BlueTTS](https://github.com/maxmelichov/BlueTTS) (MIT), voice "maya" (BlueV3 voices are LibriTTS-R speakers, CC BY 4.0). Every English word, phrase and letter name uses the Microsoft neural voice "Ava" via edge-tts. All clips are listed in `public/audio/manifest.json`. After changing or adding any Hebrew line or English word, regenerate (only new lines are created):
+- Recorded voice: every Hebrew line is pre-generated as MP3 into `public/audio/` with [BlueTTS](https://github.com/maxmelichov/BlueTTS) (MIT), voice "maya"; every English word, phrase and letter name with BlueTTS voice "noa" (BlueV3 voices are LibriTTS-R speakers, CC BY 4.0). All clips are listed in `public/audio/manifest.json`. After changing or adding any Hebrew line or English word, regenerate (only new lines are created):
   ```
   # once: BlueTTS next to this folder (or set BLUETTS_DIR), see its README
   cd ..; git clone https://github.com/maxmelichov/BlueTTS.git; cd BlueTTS; uv sync
@@ -22,7 +22,7 @@ Use Chrome or Edge (best Hebrew and English speech voices). Tap once on the firs
   # every time
   .venv\Scripts\python scripts\gen_audio.py
   ```
-  Without BlueTTS, Hebrew falls back to the edge-tts voice "Hila". `--force-he` regenerates all Hebrew lines, `--force` everything.
+  Without BlueTTS, the script falls back to the edge-tts voices "Hila" and "Ava". `--force-he` regenerates all Hebrew lines, `--force-en` all English, `--force` everything.
 - Anything without a recording (e.g. a pet name typed by hand) falls back to browser speech synthesis.
 - Hebrew narration and English words use browser speech synthesis only as that fallback. If no Hebrew voice exists, the game shows Hebrew captions and the dashboard says so.
 - Isolated phoneme recordings are NOT included. Until you add them, the game uses a synthesized fallback ("buh", "sss") that is only an approximation.

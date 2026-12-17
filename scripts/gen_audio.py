@@ -1,4 +1,4 @@
-"""Generate the app's recorded voice clips with Microsoft neural voices (via edge-tts).
+"""Generate the app's recorded voice clips with BlueTTS (fallback: Microsoft neural voices via edge-tts).
 
 Usage (from the project folder):
     python -m venv .venv
@@ -15,9 +15,10 @@ from pathlib import Path
 
 import edge_tts
 
-# Hebrew uses BlueTTS (voice "maya", https://github.com/maxmelichov/BlueTTS) when its folder exists,
-# otherwise the edge-tts voice below. Set BLUETTS_DIR if BlueTTS is not next to this project.
+# BlueTTS (https://github.com/maxmelichov/BlueTTS) is used when its folder exists: Hebrew "maya", English "noa".
+# Without it, the edge-tts voices below. Set BLUETTS_DIR if BlueTTS is not next to this project.
 BLUETTS = Path(os.environ.get('BLUETTS_DIR', Path(__file__).resolve().parents[2] / 'BlueTTS'))
+BLUE = {'he': ('maya', 1.0), 'en': ('noa', 0.9), 'letter': ('noa', 0.8)}  # voice, speed
 HE_VOICE, HE_RATE = 'he-IL-HilaNeural', '-8%'
 EN_VOICE, EN_RATE = 'en-US-AvaNeural', '-12%'
 LETTER_RATE = '-20%'
@@ -119,43 +120,42 @@ async def tts(text: str, voice: str, rate: str, path: Path, sem: asyncio.Semapho
                 await asyncio.sleep(1.5 * (attempt + 1))
 
 
-async def main(force: bool, force_he: bool):
+async def main(force: bool, force_he: bool, force_en: bool):
     code = sources()
-    jobs: list[tuple[str, str, str, Path]] = []
+    jobs: list[tuple[str, str, Path]] = []  # (kind, text, path); kind is a key of BLUE
     want: dict[str, set[str]] = {'he': set(), 'words': set(), 'letters': set()}
     for line in sorted(hebrew_lines(code)):
         f = f'{he_key(line)}.mp3'; want['he'].add(f)
-        jobs.append((EMOJI.sub('', SPOKEN.get(line, line)).strip(), HE_VOICE, HE_RATE, OUT / 'he' / f))
+        jobs.append(('he', EMOJI.sub('', SPOKEN.get(line, line)).strip(), OUT / 'he' / f))
     for t in sorted(english_lines(code)):
         f = f'{slug(t)}.mp3'
         if f in want['words']:
             continue
         want['words'].add(f)
-        jobs.append((t, EN_VOICE, EN_RATE, OUT / 'words' / f))
+        jobs.append(('en', t, OUT / 'words' / f))
     for l, name in letters(code).items():
         f = f'{l}.mp3'; want['letters'].add(f)
-        jobs.append((name, EN_VOICE, LETTER_RATE, OUT / 'letters' / f))
+        jobs.append(('letter', name, OUT / 'letters' / f))
 
     for d in want:
         (OUT / d).mkdir(parents=True, exist_ok=True)
         for old in (OUT / d).glob('*.mp3'):
             if old.name not in want[d]:
                 old.unlink()  # line was removed/reworded in the code
-    todo = [j for j in jobs if force or (force_he and j[1] == HE_VOICE) or not j[3].exists()]
+    todo = [j for j in jobs if force or (force_he and j[0] == 'he') or (force_en and j[0] != 'he') or not j[2].exists()]
     print(f'{len(want["he"])} Hebrew lines, {len(want["words"])} English words, {len(want["letters"])} letter names; generating {len(todo)}')
     if (BLUETTS / 'bluev3_onnx').is_dir():
-        he = [j for j in todo if j[1] == HE_VOICE]
-        todo = [j for j in todo if j[1] != HE_VOICE]
-        if he:
+        if todo:
             with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
-                json.dump([[t, str(p)] for t, _, _, p in he], f, ensure_ascii=False)
-            subprocess.run(['uv', 'run', '--project', str(BLUETTS), 'python', str(ROOT / 'scripts' / 'blue_he.py'),
+                json.dump([[t, str(p), BLUE[k][0], 'he' if k == 'he' else 'en', BLUE[k][1]] for k, t, p in todo], f, ensure_ascii=False)
+            subprocess.run(['uv', 'run', '--project', str(BLUETTS), 'python', str(ROOT / 'scripts' / 'blue.py'),
                             str(BLUETTS / 'bluev3_onnx'), f.name], check=True, cwd=BLUETTS)
             os.unlink(f.name)
     else:
-        print('  BlueTTS not found: Hebrew uses edge-tts', HE_VOICE)
-    sem = asyncio.Semaphore(6)
-    await asyncio.gather(*(tts(*j, sem) for j in todo))
+        print('  BlueTTS not found: using edge-tts voices', HE_VOICE, EN_VOICE)
+        edge = {'he': (HE_VOICE, HE_RATE), 'en': (EN_VOICE, EN_RATE), 'letter': (EN_VOICE, LETTER_RATE)}
+        sem = asyncio.Semaphore(6)
+        await asyncio.gather(*(tts(t, *edge[k], p, sem) for k, t, p in todo))
 
     files = [f'{d}/{p.name}' for d in ('he', 'words', 'letters', 'phonemes') for p in sorted((OUT / d).glob('*.mp3'))]
     (OUT / 'manifest.json').write_text(json.dumps(files, separators=(',', ':')), encoding='utf-8')
@@ -164,4 +164,4 @@ async def main(force: bool, force_he: bool):
 
 
 if __name__ == '__main__':
-    asyncio.run(main('--force' in sys.argv, '--force-he' in sys.argv))
+    asyncio.run(main('--force' in sys.argv, '--force-he' in sys.argv, '--force-en' in sys.argv))
