@@ -59,6 +59,7 @@ export async function recordedPhonemes(): Promise<string[]> {
 }
 // One shared <audio> element, unlocked inside the first tap (iOS rejects play() on fresh elements created after an await).
 let current: HTMLAudioElement | null = null
+let owner = 0 // token of the clip the shared element is playing now
 const player = () => (current ??= new Audio())
 function silentWav(): string {
   const n = 400, b = new Uint8Array(44 + n), v = new DataView(b.buffer)
@@ -72,11 +73,13 @@ function playUrl(url: string, my: number, rate = 1): Promise<void> {
     if (!enabled || vol.narr <= 0 || my !== token) return res()
     const a = player()
     let t = 0, done = false
-    const fin = () => { if (done) return; done = true; clearInterval(t); a.onended = null; a.onerror = null; res() }
+    // an interrupted clip must not pause or unhook the newer clip that now owns the shared element
+    const fin = () => { if (done) return; done = true; clearInterval(t); if (owner === my) { a.onended = null; a.onerror = null } res() }
+    owner = my
     a.pause(); a.src = url; a.defaultPlaybackRate = rate; a.playbackRate = rate; a.volume = Math.min(1, vol.narr)
     a.onended = fin; a.onerror = fin
     a.play().catch(fin)
-    t = window.setInterval(() => { if (my !== token) { a.pause(); fin() } }, 100)
+    t = window.setInterval(() => { if (my !== token) { if (owner === my) a.pause(); fin() } }, 100)
   })
 }
 
@@ -126,7 +129,7 @@ export async function sayHe(text: string, opts: { caption?: boolean } = {}) {
 async function enPart(text: string, my: number, slow = false) {
   if (my !== token) return
   const w = await asset(`words/${text.toLowerCase().replace(/[^a-z]+/g, '-')}.mp3`)
-  if (w) return playUrl(w, my, slow ? 0.75 : 1)
+  if (w) return playUrl(w, my, slow ? 0.85 : 1) // stronger time-stretching sounds warbled on phones
   return utter(text, 'en-US', slow || vol.slow ? 0.5 : 0.85, my)
 }
 export async function sayEn(text: string, slow = false) {
