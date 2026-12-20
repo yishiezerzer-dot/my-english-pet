@@ -5,8 +5,8 @@
 // they are reported, and only a failure that is not on that list (a regression) fails the audit.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { ALPHABET, BUNNY_NAMES, LETTERS, SENTENCES, SIGHT_WORDS, STORIES, WORDS, allPictureIds, decodable, huntPool, onset, picId } from '../src/content.ts'
-import { PATH, PILOT_IDS, parkMiller, type Step } from '../src/curriculum.ts'
+import { ALPHABET, BUNNY_NAMES, CORE_WORDS, LETTER_GROUPS, LETTERS, SENTENCES, SIGHT_WORDS, STORIES, WORDS, allPictureIds, coreUpTo, decodable, huntPool, onset, picId, segSound, segments, soundOf } from '../src/content.ts'
+import { PATH, PILOT_IDS, parkMiller, type Learner, type Step } from '../src/curriculum.ts'
 import { migrate, newDB, newProfile, type DB } from '../src/model.ts'
 import { TEMPLATE_LINES } from '../src/voice-lines.ts'
 
@@ -104,7 +104,7 @@ log(`builds: ${PATH.length} lessons x ${SEEDS} seeds checked`)
         if (s.t === 'find-letter' || s.t === 'match-case') (s.t === 'find-letter' ? s.pool : s.letters).forEach((x) => inv(k.includes(x), `${where}: letter ${x} not taught yet`))
         if (s.t === 'sound-hunt') (s.words ?? []).forEach((w) => want(`words/${w}.mp3`, id))
         if (s.t === 'meet-letter') want(`words/${LETTERS[s.l].word}.mp3`, id)
-        const sounds = s.t === 'blend' || s.t === 'build-word' || s.t === 'read-match' ? s.w.split('') : s.t === 'sound-hunt' || s.t === 'meet-letter' || (s.t === 'find-letter' && s.by === 'sound') ? [s.l] : []
+        const sounds = s.t === 'blend' || s.t === 'build-word' || s.t === 'read-match' ? segments(s.w).map(segSound) : s.t === 'sound-hunt' || s.t === 'meet-letter' || (s.t === 'find-letter' && s.by === 'sound') ? [soundOf(s.l)] : []
         sounds.forEach((c) => want(`phonemes/${c}.mp3`, id))
         if (s.t === 'meet-letter' || s.t === 'match-case' || (s.t === 'find-letter' && s.by === 'name')) ('l' in s ? [s.l] : s.letters).forEach((c) => want(`letters/${c}.mp3`, id))
       }
@@ -116,21 +116,66 @@ log(`builds: ${PATH.length} lessons x ${SEEDS} seeds checked`)
   log('pilot (seed 123): ' + PILOT_IDS.map((id) => `${id} [${reps[id].map((s: Step) => s.t + (s.check ? '*' : '')).join(' ')}]`).join('  '))
 }
 
-// measured gap (CLAUDE-REVIEW.md "What was checked"): review read-match words never blended earlier in the same path
-{ let unseen = 0, total = 0
-  for (let seed = 1; seed <= SEEDS; seed++) {
-    const r = parkMiller(seed), blended = new Set<string>()
-    for (const l of PATH) for (const s of l.build(r)) {
-      if (s.t === 'blend') blended.add(s.w)
-      if (l.kind === 'review' && s.t === 'read-match') { total++; if (!blended.has(s.w)) unseen++ }
+// ---------- 2d. Batch C: segments, core words and titles, reviews only of what was taught, scheduled retrieval ----------
+{ // every bank word: explicit segments that spell it, each one a recorded-sound id (qu = /kw/, c shares /k/, x = /ks/)
+  const ids = new Set(ALPHABET.map(soundOf))
+  const table = WORDS.map(({ w }) => { const g = segments(w)
+    inv(g.join('') === w, `segments of ${w} do not spell it: ${g.join('|')}`)
+    g.forEach((x) => inv(ids.has(segSound(x)), `${w}: segment ${x} has no sound id`))
+    inv(!g.includes('q') && !(w.includes('qu') && !g.includes('qu')), `${w}: q must be the qu segment`)
+    return `${w}=${g.join('|')}` })
+  log(`segments: ${WORDS.length} bank words, ${new Set(ALPHABET.map(soundOf)).size} sound ids; ${table.filter((t) => !/^(\w+)=(\w\|)*\w$/.test(t) || t.includes('qu')).join(' ') || 'all one letter per sound'}`)
+  if (UPDATE) write('segments.json', table)
+  inv(JSON.stringify(table) === JSON.stringify(read('segments.json')), 'word segments differ from the reviewed table (scripts/fixtures/segments.json)')
+  for (const l of ALPHABET) if (!shippedClips.has(`phonemes/${soundOf(l)}.mp3`)) known(`sound-model-missing:${soundOf(l)}`)
+}
+{ // core words: decodable when their words lesson comes, each with a new letter, pictured; the lesson title is the list
+  LETTER_GROUPS.forEach((g, gi) => {
+    const wl = PATH.find((l) => l.id === `words-${gi + 1}`)!
+    inv(wl.titleEn === CORE_WORDS[gi].join(' '), `words-${gi + 1}: title is not its core words`)
+    CORE_WORDS[gi].forEach((w) => { inv(words.has(w), `core word ${w} not in the bank`); inv(w.split('').every((c) => wl.letters.includes(c)), `core word ${w} not decodable in words-${gi + 1}`)
+      inv(w.split('').some((c) => g.includes(c)), `core word ${w} has no letter of group ${g}`); inv(art.has(picId(w)), `core word ${w} has no picture`) })
+  })
+  // reviews and words lessons over every seed: reviews use only taught letters and practiced core words; checks in a
+  // words lesson are its own core words; other words there are decodable (guided transfer)
+  for (const l of PATH.filter((x) => x.kind === 'review' || x.kind === 'words')) {
+    const gi = Number(l.id.split('-')[1]) - 1, seen = coreUpTo(gi)
+    for (let seed = 1; seed <= SEEDS; seed++) for (const s of l.build(parkMiller(seed))) {
+      const where = `${l.id}#${seed} ${s.t}`
+      const ws = s.t === 'blend' || s.t === 'build-word' ? [s.w] : s.t === 'read-match' || s.t === 'word-pick' || s.t === 'sight-find' ? [s.w, ...s.choices] : []
+      if (l.kind === 'review') ws.forEach((w) => inv(seen.includes(w), `${where}: ${w} was not practiced before this review`))
+      else ws.forEach((w) => inv(seen.includes(w) || (s.t === 'blend' && !s.check && w.split('').every((c) => l.letters.includes(c))), `${where}: ${w} is neither a core word nor a decodable transfer word`))
+      if (s.check && l.kind === 'words' && gi > 0) inv(CORE_WORDS[gi].includes((s as { w: string }).w), `${where}: checks a word that is not this group's`)
+      if ('l' in s) inv(l.letters.includes(s.l), `${where}: letter ${s.l} not met`)
+      if ((s.t === 'read-match' || s.t === 'word-pick') && l.kind === 'review') inv(s.w !== 'at', `${where}: "at" asked as a picture`)
     }
   }
-  log(`gap: ${(100 * unseen / total).toFixed(1)}% of review read-match targets were not blended earlier (${unseen}/${total}; Batch C)`)
-  if (unseen) known('review-targets-not-taught')
+  log('titles: ' + PATH.filter((l) => l.kind === 'words').map((l) => `${l.id}="${l.titleEn}"`).join(' '))
 }
-{ const words1 = decodable(PATH.find((l) => l.id === 'words-1')!.letters).length
-  log(`words-1 can choose from ${words1} decodable words`) }
-
+{ // scheduled retrieval with a fake clock: only her own items, only taught ones, misses first, at most two, deterministic
+  const NOW = Date.UTC(2026, 11, 20, 9), DAYMS = 864e5
+  const S = (o: Partial<Learner['skills'][string]>) => ({ ok: 0, miss: 0, streak: 0, due: NOW + 9 * DAYMS, ...o })
+  const L = (skills: Learner['skills']): Learner => ({ skills, now: NOW })
+  const lesson = (id: string) => PATH.find((l) => l.id === id)!
+  const head = (id: string, who?: Learner, seed = 5) => lesson(id).build(parkMiller(seed), who)
+  // coral missed /s/ yesterday; shanel has no history: the s question comes back only for coral
+  const coral = L({ 'sound:s': S({ miss: 1, due: NOW - DAYMS }), 'letter:a': S({ ok: 3, streak: 3 }) })
+  const c = head('letter-t', coral), sh = head('letter-t', L({}))
+  inv(c[0].t === 'find-letter' && c[0].l === 's' && c[0].by === 'sound' && !!c[0].check, 'retrieval: a missed s does not come back first')
+  inv(JSON.stringify(sh) === JSON.stringify(head('letter-t')), 'retrieval: a profile with no history got extra steps')
+  inv(!c.some((s, i) => i > 0 && s.t === 'find-letter' && s.l === 'a' && s.by === 'name' && !lesson('letter-t').build(parkMiller(5)).some((b) => JSON.stringify(b) === JSON.stringify(s))), 'retrieval: a solid, not-due letter came back')
+  // never an item not taught before the lesson, never more than two, misses before merely due items
+  const many = L({ 'word:quiz': S({ miss: 2 }), 'sound:i': S({ miss: 1 }), 'sound:n': S({ miss: 1 }), 'letter:p': S({ due: NOW - 1 }), 'word:sat': S({ miss: 1 }), 'word:pin': S({ ok: 1, streak: 1, due: NOW - 1 }) })
+  const w2 = head('words-2', many), base = head('words-2')
+  inv(w2.length - base.length === 2, `retrieval: words-2 added ${w2.length - base.length} steps, expected 2`)
+  inv(!JSON.stringify(w2.slice(0, 2)).includes('quiz') && !JSON.stringify(w2.slice(0, 2)).includes('"pin"'), 'retrieval: brought back a word not taught before words-2')
+  inv(w2.slice(0, 2).every((s) => s.check), 'retrieval steps must be independent checks')
+  inv(JSON.stringify(head('words-2', many, 9)) === JSON.stringify(head('words-2', many, 9)), 'retrieval is not deterministic for a seed')
+  const due = L({ 'letter:p': S({ due: NOW - 1 }), 'sound:i': S({ miss: 1 }) })
+  const d = head('review-2', due)
+  inv(d[0].t === 'find-letter' && d[0].l === 'i', 'retrieval: a due item came before a miss')
+  log(`retrieval: coral's missed s opens letter-t; shanel unchanged; words-2 takes 2 of 6 (${w2.slice(0, 2).map((s) => s.t + ':' + ('w' in s ? s.w : 'l' in s ? s.l : '')).join(', ')}); misses first`)
+}
 // ---------- 3. saved data: migrations keep everything a child earned, and are idempotent ----------
 const mid: DB = read('db-midpath.json')
 const eq = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)

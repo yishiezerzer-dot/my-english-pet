@@ -8,8 +8,9 @@ export interface StepApi {
   say: (he: string) => Promise<void>
   /** A correct answer: praise + bunny cheer, then moves on unless `stay`. Counts one question for the stars and records
    *  the skills (independent on a check step answered first try, guided on a practice step, helped after a miss or help);
-   *  `free` = a demonstration or an unscorable question (e.g. its sound is not recorded): nothing is counted. */
-  right: (skills: string[], o?: { say?: () => Promise<unknown>; stay?: boolean; free?: boolean }) => void
+   *  `free` = a demonstration or an unscorable question (e.g. its sound is not recorded): nothing is counted.
+   *  `helped` = the step itself names which of the skills needed help (the rest count as first try). */
+  right: (skills: string[], o?: { say?: () => Promise<unknown>; stay?: boolean; free?: boolean; helped?: string[] }) => void
   /** The child asked for help (e.g. the sound-it-out button): the answer to this question is no longer independent. */
   helped: () => void
   /** A mistake: gentle Hebrew line (spoken), marks the current question as not first-try. Resolves when spoken. */

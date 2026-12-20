@@ -1,6 +1,6 @@
 // Meet a new letter: its two shapes, its name, its sound and its key picture word. The child taps each part to hear it.
 import { useState } from 'react'
-import { LETTERS, picId } from '../../content'
+import { LETTERS, keyMark, picId } from '../../content'
 import { sayEn, sayLetterName, sayLetterSound, waitMs } from '../../audio'
 import { He, Icon } from '../../kit'
 import { Pic } from '../../art/Pic'
@@ -8,7 +8,7 @@ import { NextBtn, useIntro, type StepProps } from '../shared'
 
 type Part = 'name' | 'sound' | 'word'
 export function MeetLetter({ step, api }: StepProps<{ t: 'meet-letter'; l: string }>) {
-  const { l } = step, info = LETTERS[l]
+  const { l } = step, info = LETTERS[l], [kw0, kw1, kw2] = keyMark(l, info.word) // box: the x at the end; queen: qu
   const [heard, setHeard] = useState<Part[]>([])
   const [on, setOn] = useState<Part | null>(null)
   const hear = async (p: Part) => {
@@ -44,7 +44,7 @@ export function MeetLetter({ step, api }: StepProps<{ t: 'meet-letter'; l: strin
       <button className={`ln-keyword sheet ${mark('word')} ${on === 'word' ? 'playing' : ''}`} onClick={() => hear('word')}>
         <Pic id={picId(info.word)} size={104} />
         <span className="col" style={{ gap: 2, alignItems: 'flex-start' }}>
-          <span className="en ln-kw-en"><b>{info.word[0]}</b>{info.word.slice(1)}</span>
+          <span className="en ln-kw-en">{kw0}<b>{kw1}</b>{kw2}</span>
           <span className="he-text muted">{info.he}</span>
         </span>
         <span className="ln-kw-speak"><Icon n="speaker" size={24} /></span>

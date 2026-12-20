@@ -19,7 +19,7 @@ export interface Profile {
   inv: Record<string, number>                              // owned items -> count (food is used up, the rest is 1)
   home: { placed: string[]; wall: string }
   lessons: Record<string, { stars: 0 | 1 | 2 | 3; plays: number; best: number }> // best = % correct first try
-  skills: Record<string, SkillState>                       // keys: letter:s, sound:s, case:s, trace:s, word:cat, sight:the, sentence:<text>
+  skills: Record<string, SkillState>                       // keys: letter:s, sound:s, case:s, trace:s / trace:S, word:cat, build:cat, sight:the, sentence:<text>
   days: string[]                                           // local dates (YYYY-MM-DD) with a finished lesson: streak
   todayLessons: Record<string, number>                     // date -> lessons finished that day (daily goal = 1)
   seen: string[]                                           // one-time intros already shown (tips, unlock messages)
@@ -77,7 +77,8 @@ export const known = (p: Profile, key: string) => { const s = p.skills[key]; ret
 /** Items due for review first (weak or overdue), then the rest. */
 export function reviewOrder<T>(p: Profile, items: T[], key: (t: T) => string): T[] {
   const now = Date.now(), w = (t: T) => { const s = p.skills[key(t)]; return !s ? 2 : (s.due <= now ? 3 : 0) + (s.streak < 2 ? 2 : 0) + Math.random() }
-  return [...items].sort((a, b) => w(b) - w(a))
+  const ws = new Map(items.map((t) => [t, w(t)])) // weights once: a comparator that re-rolls randomness is inconsistent
+  return [...items].sort((a, b) => ws.get(b)! - ws.get(a)!)
 }
 
 // ---------- path progress ----------

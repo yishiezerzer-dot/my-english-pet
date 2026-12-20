@@ -1,8 +1,9 @@
 // The learning path: an ordered list of lessons, each a list of steps. Steps are data; src/learn renders them.
-import { LETTER_GROUPS, LETTERS, SENTENCES, SENTENCE_LESSONS, SIGHT_LESSONS, STORIES, decodable, onset, WORDS } from './content'
+import { CORE_WORDS, LETTER_GROUPS, LETTERS, SENTENCES, SENTENCE_LESSONS, SIGHT_LESSONS, STORIES, coreUpTo, decodable, onset } from './content'
 
-/** check: independent evidence (answered right first try it moves the skill's schedule); other steps model or guide. */
-export type Step = StepBody & { check?: boolean }
+/** check: independent evidence (answered right first try it moves the skill's schedule); other steps model or guide.
+ *  again: a second look at a question she needed help with, shown after two other steps (LessonPlayer adds it). */
+export type Step = StepBody & { check?: boolean; again?: boolean }
 type StepBody =
   | { t: 'meet-letter'; l: string }                         // big letter (lower + upper), name, sound, key picture word, bunny explains
   | { t: 'sound-hunt'; l: string; words?: string[] }        // which picture starts with the sound? words = [target, ...others], else drawn from huntPool
@@ -30,8 +31,13 @@ export interface Lesson {
   titleHe: string                    // shown on the map
   titleEn: string                    // the English focus (a letter, words, a story title)
   letters: string[]                  // letters met up to and including this lesson
-  build: (rng?: Rng) => Step[]       // fresh (shuffled) steps every time the lesson is played
+  taught: Taught                     // what was taught BEFORE this lesson: the only items its retrieval may bring back
+  /** Fresh (shuffled) steps every time the lesson is played. With a learner, up to two of her own due items come first. */
+  build: (rng?: Rng, learner?: Learner) => Step[]
 }
+/** A snapshot of one girl's skills (Profile.skills) and the time, so building a lesson stays pure and testable. */
+export interface Learner { skills: Record<string, { ok: number; miss: number; streak: number; due: number }>; now: number }
+export interface Taught { letters: string[]; words: string[]; sight: string[] }
 
 /** Random source for lesson building. build(rng) swaps in a seeded one (tests, scripts/audit.ts); the app uses Math.random. */
 export type Rng = () => number
@@ -46,6 +52,8 @@ const withTarget = (target: string, pool: string[], n: number) => pick([target, 
 /** Letters to offer with l in a "which letter makes this sound?" question: never two that sound the same (c, k, q). */
 const bySound = (l: string, pool: string[]) => pool.filter((x) => x === l || onset(x) !== onset(l))
 
+const alone = (s: StepBody): Step => ({ ...s, check: true })
+
 function letterLesson(l: string, known: string[]): Step[] {
   const pool = known.length >= 3 ? known : ['s', 'a', 't', 'p', 'm', 'o']
   return [
@@ -54,13 +62,12 @@ function letterLesson(l: string, known: string[]): Step[] {
     { t: 'trace', l, upper: false },
     { t: 'find-letter', l, by: 'sound', pool: withTarget(l, bySound(l, pool), 3) },
     { t: 'trace', l, upper: true },
-    { t: 'find-letter', l, by: 'name', pool: withTarget(l, pool, 4) },
+    alone({ t: 'find-letter', l, by: 'name', pool: withTarget(l, pool, 4) }),
     { t: 'match-case', letters: withTarget(l, known.length ? known : [l], Math.min(4, Math.max(1, known.length))) },
     { t: 'say-it', en: LETTERS[l].word },
   ]
 }
 // ---------- the first six sessions (docs/CLAUDE-REVIEW.md section 2): model, guided practice, then independent checks ----------
-const alone = (s: StepBody): Step => ({ ...s, check: true })
 const PILOT: Record<string, () => Step[]> = {
   's': () => [
     { t: 'meet-letter', l: 's' },
@@ -130,58 +137,117 @@ function pilotReview(): Step[] {
 /** Lesson ids built by the pilot plans above. */
 export const PILOT_IDS = ['letter-s', 'letter-a', 'letter-t', 'letter-p', 'words-1', 'review-1']
 
-function wordsLesson(known: string[], fresh: string[]): Step[] {
-  const can = decodable(known).map((x) => x.w)
-  const focus = pick(can.filter((w) => w.split('').some((c) => fresh.includes(c))), 4)
-  const steps: Step[] = []
-  focus.forEach((w, i) => {
-    steps.push({ t: 'blend', w })
-    if (i % 2 === 0) steps.push({ t: 'build-word', w, pool: pick([...new Set([...w.split(''), ...others('', known, 2)])], 5) })
-    steps.push({ t: 'read-match', w, choices: withTarget(w, can.length >= 3 ? can : WORDS.slice(0, 6).map((x) => x.w), 3) })
-  })
-  steps.push({ t: 'say-it', en: focus[0] ?? 'sat' })
-  return steps
-}
-function reviewLesson(known: string[]): Step[] {
-  const ls = pick(known, 4)
-  const can = decodable(known).map((x) => x.w)
+/** Letters a word's build-word step may add as extra tiles: known letters not in the word. */
+const extraTiles = (w: string, known: string[]) => others('', known.filter((l) => !w.includes(l)), 2)
+/** Words lesson for letter group gi (after the pilot): the group's four core words are modeled (blend), practiced with
+ *  support (read, build), then one read and a different one built independently. One other decodable word with a new
+ *  letter is offered as a supported "new word to try", never checked. */
+function wordsLesson(gi: number, known: string[], fresh: string[]): Step[] {
+  const core = CORE_WORDS[gi], seen = coreUpTo(gi)
+  const [a, b, c, d] = pick(core, 4)
+  const transfer = pick(decodable(known).map((x) => x.w).filter((w) => !seen.includes(w) && w.split('').some((l) => fresh.includes(l))), 1)
   return [
-    ...ls.map((l, i): Step => (i % 2 ? { t: 'find-letter', l, by: 'name', pool: withTarget(l, known, 4) } : { t: 'find-letter', l, by: 'sound', pool: withTarget(l, bySound(l, known), 4) })),
-    { t: 'match-case', letters: pick(known, 4) },
-    ...pick(can, 3).map((w): Step => ({ t: 'read-match', w, choices: withTarget(w, can, 3) })),
-    ...pick(can, 1).map((w): Step => ({ t: 'build-word', w, pool: pick([...new Set([...w.split(''), ...others('', known, 2)])], 5) })),
+    ...[a, b, c, d].map((w): Step => ({ t: 'blend', w })),
+    { t: 'read-match', w: a, choices: withTarget(a, core, 3) },
+    { t: 'build-word', w: b, pool: extraTiles(b, known) },
+    alone({ t: 'read-match', w: c, choices: withTarget(c, core, 3) }),
+    alone({ t: 'build-word', w: d, pool: extraTiles(d, known) }),
+    ...transfer.map((w): Step => ({ t: 'blend', w })),
+    { t: 'say-it', en: a },
   ]
+}
+/** Words whose meaning a picture cannot show on its own (at: a door is not "at"): never a picture question. */
+const NO_PIC_QUESTION = ['at']
+/** Review for group gi: only letters met and core words practiced so far (nothing new is labeled review). */
+function reviewLesson(gi: number, known: string[]): Step[] {
+  const ls = pick(known, 4), seen = coreUpTo(gi)
+  const [w1, w2, w3] = pick(seen.filter((w) => !NO_PIC_QUESTION.includes(w)), 3), w4 = pick(seen.filter((w) => ![w1, w2, w3].includes(w)), 1)[0]
+  return [
+    ...ls.map((l, i): Step => alone(i % 2 ? { t: 'find-letter', l, by: 'name', pool: withTarget(l, known, 4) } : { t: 'find-letter', l, by: 'sound', pool: withTarget(l, bySound(l, known), 4) })),
+    { t: 'match-case', letters: pick(known, 4) },
+    alone({ t: 'read-match', w: w1, choices: withTarget(w1, seen, 3) }),
+    alone({ t: 'read-match', w: w2, choices: withTarget(w2, seen, 3) }),
+    alone({ t: 'word-pick', w: w3, choices: withTarget(w3, seen, 3) }),
+    alone({ t: 'build-word', w: w4, pool: extraTiles(w4, known) }),
+  ]
+}
+
+// ---------- scheduled retrieval (docs/CLAUDE-REVIEW.md section 4) ----------
+const RETRIEVE = 2
+/** Up to two of her own items to bring back at the start of a lesson: fresh misses first, then due, then not yet solid.
+ *  Only items taught before this lesson, never one the lesson already checks. Weights are computed once, ties by key. */
+export function retrieval(L: Learner | undefined, t: Taught, body: Step[] = []): Step[] {
+  if (!L) return []
+  const checked = new Set(body.filter((s) => s.check).map(stepItem))
+  const cands: { kind: string; x: string; w: number; key: string }[] = []
+  for (const [key, s] of Object.entries(L.skills)) {
+    const i = key.indexOf(':'), kind = key.slice(0, i), x = key.slice(i + 1)
+    const fit = kind === 'letter' || kind === 'sound' ? t.letters.includes(x) && t.letters.length >= 2
+      : kind === 'word' || kind === 'build' ? t.words.includes(x) && t.words.length >= 3
+        : kind === 'sight' ? t.sight.includes(x) && t.sight.length >= 3 : false
+    const missed = s.miss > 0 && s.streak === 0, due = s.due <= L.now
+    if (!fit || (!missed && !due) || checked.has(`${kind}:${x}`)) continue
+    cands.push({ kind, x, key, w: (missed ? 4 : 0) + (due ? 2 : 0) + (s.streak < 2 ? 1 : 0) })
+  }
+  cands.sort((a, b) => b.w - a.w || (a.key < b.key ? -1 : 1))
+  const out: Step[] = [], used = new Set<string>()
+  for (const c of cands) {
+    if (out.length >= RETRIEVE || used.has(c.x)) continue
+    used.add(c.x)
+    if (c.kind === 'letter') out.push(alone({ t: 'find-letter', l: c.x, by: 'name', pool: withTarget(c.x, t.letters, 3) }))
+    else if (c.kind === 'sound') out.push(alone({ t: 'find-letter', l: c.x, by: 'sound', pool: withTarget(c.x, bySound(c.x, t.letters), 3) }))
+    else if (c.kind === 'word') { if (!NO_PIC_QUESTION.includes(c.x)) out.push(alone({ t: 'read-match', w: c.x, choices: withTarget(c.x, t.words, 3) })) }
+    else if (c.kind === 'build') out.push(alone({ t: 'build-word', w: c.x, pool: extraTiles(c.x, t.letters) }))
+    else out.push(alone({ t: 'sight-find', w: c.x, choices: withTarget(c.x, t.sight, 3) }))
+  }
+  return out
+}
+/** The skill a step checks, as kind:item (for retrieval's "already in this lesson" test). */
+function stepItem(s: Step): string {
+  switch (s.t) {
+    case 'find-letter': return `${s.by === 'name' ? 'letter' : 'sound'}:${s.l}`
+    case 'sound-hunt': return `sound:${s.l}`
+    case 'read-match': case 'word-pick': return `word:${s.w}`
+    case 'build-word': return `build:${s.w}`
+    case 'sight-find': return `${s.key ?? 'sight'}:${s.w}`
+    default: return s.t
+  }
 }
 
 function buildPath(): Lesson[] {
   const out: Lesson[] = []
   const known: string[] = []
+  /** Steps of a lesson: its body, then her retrieval items in front (both from the same seeded random source). */
+  const make = (taught: Taught, body: () => Step[]) => (rng: Rng = Math.random, learner?: Learner) =>
+    seeded(rng, () => { const b = body(); return [...retrieval(learner, taught, b), ...b] })
   LETTER_GROUPS.forEach((g, gi) => {
     for (const l of g) {
+      const before: Taught = { letters: [...known], words: coreUpTo(gi - 1), sight: [] }
       known.push(l)
       const k = [...known]
-      out.push({ id: `letter-${l}`, kind: 'letter', chapter: 1, titleHe: `הָאוֹת ${l.toUpperCase()}`, titleEn: `${l.toUpperCase()} ${l}`, letters: k, build: (rng = Math.random) => seeded(rng, () => PILOT[l]?.() ?? letterLesson(l, k)) })
+      out.push({ id: `letter-${l}`, kind: 'letter', chapter: 1, titleHe: `הָאוֹת ${l.toUpperCase()}`, titleEn: `${l.toUpperCase()} ${l}`, letters: k, taught: before, build: make(before, () => PILOT[l]?.() ?? letterLesson(l, k)) })
     }
     const k = [...known], fresh = g.split('')
-    out.push({ id: `words-${gi + 1}`, kind: 'words', chapter: 1, titleHe: 'קוֹרְאִים מִלִּים', titleEn: decodable(k).slice(-3).map((x) => x.w).join(' '), letters: k, build: (rng = Math.random) => seeded(rng, () => (gi === 0 ? pilotWords() : wordsLesson(k, fresh))) })
-    out.push({ id: `review-${gi + 1}`, kind: 'review', chapter: 1, titleHe: 'חֲזָרָה', titleEn: fresh.join(' '), letters: k, build: (rng = Math.random) => seeded(rng, () => (gi === 0 ? pilotReview() : reviewLesson(k))) })
+    const wTaught: Taught = { letters: k, words: coreUpTo(gi - 1), sight: [] }, rTaught: Taught = { letters: k, words: coreUpTo(gi), sight: [] }
+    out.push({ id: `words-${gi + 1}`, kind: 'words', chapter: 1, titleHe: 'קוֹרְאִים מִלִּים', titleEn: CORE_WORDS[gi].join(' '), letters: k, taught: wTaught, build: make(wTaught, () => (gi === 0 ? pilotWords() : wordsLesson(gi, k, fresh))) })
+    out.push({ id: `review-${gi + 1}`, kind: 'review', chapter: 1, titleHe: 'חֲזָרָה', titleEn: fresh.join(' '), letters: k, taught: rTaught, build: make(rTaught, () => (gi === 0 ? pilotReview() : reviewLesson(gi, k))) })
   })
-  const all = [...known]
-  out.push({ id: 'alphabet-song', kind: 'alphabet', chapter: 1, titleHe: 'שִׁיר הָאָלֶף־בֵּית', titleEn: 'A B C', letters: all, build: (rng = Math.random) => seeded(rng, () => [
+  const all = [...known], allWords = coreUpTo(LETTER_GROUPS.length - 1), sightAll = SIGHT_LESSONS.flat()
+  const abcTaught: Taught = { letters: all, words: allWords, sight: [] }, lateTaught: Taught = { letters: all, words: allWords, sight: sightAll }
+  out.push({ id: 'alphabet-song', kind: 'alphabet', chapter: 1, titleHe: 'שִׁיר הָאָלֶף־בֵּית', titleEn: 'A B C', letters: all, taught: abcTaught, build: make(abcTaught, () => [
     { t: 'alphabet-song' }, { t: 'alphabet-order', from: 'a', n: 9 }, { t: 'alphabet-order', from: 'j', n: 9 }, { t: 'alphabet-order', from: 'r', n: 9 }]) })
-  const sightAll = SIGHT_LESSONS.flat()
-  SIGHT_LESSONS.forEach((ws, i) => out.push({ id: `sight-${i + 1}`, kind: 'sight', chapter: 2, titleHe: 'מִלִּים שֶׁזּוֹכְרִים בְּעַל פֶּה', titleEn: ws.join(' '), letters: all, build: (rng = Math.random) => seeded(rng, () => [
+  SIGHT_LESSONS.forEach((ws, i) => { const st: Taught = { letters: all, words: allWords, sight: SIGHT_LESSONS.slice(0, i).flat() }; out.push({ id: `sight-${i + 1}`, kind: 'sight', chapter: 2, titleHe: 'מִלִּים שֶׁזּוֹכְרִים בְּעַל פֶּה', titleEn: ws.join(' '), letters: all, taught: st, build: make(st, () => [
     ...ws.flatMap((w): Step[] => [{ t: 'sight-meet', w }, { t: 'sight-find', w, choices: withTarget(w, sightAll.slice(0, (i + 1) * 4), 3) }]),
-    ...pick(ws, 2).map((w): Step => ({ t: 'sight-find', w, choices: withTarget(w, sightAll.slice(0, (i + 1) * 4), 4) })),
-    { t: 'say-it', en: ws[0] }]) }))
+    ...pick(ws, 2).map((w): Step => alone({ t: 'sight-find', w, choices: withTarget(w, sightAll.slice(0, (i + 1) * 4), 4) })),
+    { t: 'say-it', en: ws[0] }]) }) })
   for (let n = 1; n <= SENTENCE_LESSONS; n++) {
     const ss = SENTENCES.filter((x) => x.lesson === n)
     const pics = [...new Set(SENTENCES.map((x) => x.pic))]
-    out.push({ id: `sentences-${n}`, kind: 'sentences', chapter: 3, titleHe: 'קוֹרְאִים מִשְׁפָּטִים', titleEn: ss[0].s, letters: all, build: (rng = Math.random) => seeded(rng, () => [
+    out.push({ id: `sentences-${n}`, kind: 'sentences', chapter: 3, titleHe: 'קוֹרְאִים מִשְׁפָּטִים', titleEn: ss[0].s, letters: all, taught: lateTaught, build: make(lateTaught, () => [
       ...ss.flatMap((x, i): Step[] => i % 2 === 0 ? [{ t: 'sentence-read', s: x.s, choices: withTarget(x.pic, pics, 3) }] : [{ t: 'sentence-read', s: x.s, choices: withTarget(x.pic, pics, 3) }, { t: 'sentence-build', s: x.s }]),
       { t: 'say-it', en: ss[0].s }]) })
   }
-  STORIES.forEach((st) => out.push({ id: `story-${st.id}`, kind: 'story', chapter: 4, titleHe: st.titleHe, titleEn: st.title, letters: all, build: (rng = Math.random) => seeded(rng, () => [{ t: 'story', id: st.id }]) }))
+  STORIES.forEach((st) => out.push({ id: `story-${st.id}`, kind: 'story', chapter: 4, titleHe: st.titleHe, titleEn: st.title, letters: all, taught: lateTaught, build: make(lateTaught, () => [{ t: 'story', id: st.id }]) }))
   return out
 }
 export const PATH: Lesson[] = buildPath()

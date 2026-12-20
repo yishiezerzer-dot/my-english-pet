@@ -1,7 +1,7 @@
 // Sound hunt: every picture's English word is heard first (and again from its own speaker button), then the letter's
 // sound; the child picks the picture whose word starts with it (x: ends with it). Choosing and listening are separate taps.
 import { useEffect, useMemo, useState } from 'react'
-import { LETTERS, huntPool, picId } from '../../content'
+import { LETTERS, huntPool, keyMark, picId } from '../../content'
 import { hasSound, sayEn, sayLetterSound, waitMs } from '../../audio'
 import { Icon, SpeakBtn } from '../../kit'
 import { Pic } from '../../art/Pic'
@@ -29,9 +29,7 @@ export function SoundHunt({ step, api }: StepProps<{ t: 'sound-hunt'; l: string;
     if (!live()) return
     setLit(-1); await play()
   })
-  const word = (w: string) => end
-    ? <>{w.slice(0, -1)}<b>{w.slice(-1)}</b></>
-    : <><b>{w[0]}</b>{w.slice(1)}</>
+  const word = (w: string) => { const [a, b, z] = keyMark(l, w); return <>{a}<b>{b}</b>{z}</> } // x at the end, qu together
   return (
     <div className="ln-step enter">
       <div className="ln-cue"><SpeakBtn big play={play} label="הַצְּלִיל" /></div>

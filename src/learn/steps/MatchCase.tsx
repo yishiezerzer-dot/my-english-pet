@@ -13,6 +13,7 @@ export function MatchCase({ step, api }: StepProps<{ t: 'match-case'; letters: s
   const [sel, setSel] = useState<Pick | null>(null)
   const [done, setDone] = useState<string[]>([])
   const [bad, setBad] = useState<Pick[]>([])
+  const [mixed, setMixed] = useState<string[]>([]) // letters she paired wrongly: only these count as helped
   useIntro(() => api.say('חַבְּרִי כָּל אוֹת גְּדוֹלָה לָאוֹת הַקְּטַנָּה שֶׁלָּהּ.'))
 
   const tap = (p: Pick) => {
@@ -22,10 +23,11 @@ export function MatchCase({ step, api }: StepProps<{ t: 'match-case'; letters: s
     if (sel.l === p.l) {
       const nd = [...done, p.l]
       setDone(nd); setSel(null)
-      if (nd.length === letters.length) api.right(letters.map((x) => `case:${x}`), { say: () => sayLetterName(p.l), free: letters.length < 2 })
+      if (nd.length === letters.length) api.right(letters.map((x) => `case:${x}`), { say: () => sayLetterName(p.l), free: letters.length < 2, helped: mixed.map((x) => `case:${x}`) })
       else api.pop()
     } else {
       setBad([sel, p]); setSel(null)
+      setMixed((m) => [...new Set([...m, sel.l, p.l])])
       void api.miss('כִּמְעַט! תִּסְתַּכְּלִי שׁוּב עַל הַצּוּרָה שֶׁל הָאוֹת.')
     }
   }

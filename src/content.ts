@@ -12,7 +12,8 @@ export interface LetterInfo {
   sound: string     // respelled isolated sound, fallback only (recordings in audio/phonemes/<l>.mp3 win)
   word: string      // key picture word ("B is for ball")
   he: string        // Hebrew meaning of the key word
-  hunt: string[]    // 3 more picture words that START with the letter's sound (sound-hunt games)
+  hunt: string[]    // 2-3 more picture words that START with the letter's sound in US English (sound-hunt games).
+                    // Left out on purpose: orange (/ɔ/, not the /ɑ/ of octopus) and envelope (/ɛ/ or /ɑ/ by speaker)
   heSound: string   // closest Hebrew letter/sound, to explain the sound ("כמו ס")
 }
 export const LETTERS: Record<string, LetterInfo> = {
@@ -24,13 +25,13 @@ export const LETTERS: Record<string, LetterInfo> = {
   n: { name: 'en', sound: 'nnnnn', word: 'nose', he: 'אַף', hunt: ['nest', 'net', 'nut'], heSound: 'כְּמוֹ נ' },
   c: { name: 'see', sound: 'kuh', word: 'cat', he: 'חָתוּל', hunt: ['cup', 'car', 'cake'], heSound: 'כְּמוֹ ק' },
   k: { name: 'kay', sound: 'kuh', word: 'kite', he: 'עֲפִיפוֹן', hunt: ['king', 'key', 'kangaroo'], heSound: 'כְּמוֹ ק' },
-  e: { name: 'ee', sound: 'eh', word: 'egg', he: 'בֵּיצָה', hunt: ['elephant', 'elbow', 'envelope'], heSound: 'כְּמוֹ אֶ' },
+  e: { name: 'ee', sound: 'eh', word: 'egg', he: 'בֵּיצָה', hunt: ['elephant', 'elbow'], heSound: 'כְּמוֹ אֶ' },
   h: { name: 'aitch', sound: 'hhh', word: 'hat', he: 'כּוֹבַע', hunt: ['house', 'horse', 'hand'], heSound: 'כְּמוֹ ה' },
   r: { name: 'ar', sound: 'rrrr', word: 'rainbow', he: 'קֶשֶׁת', hunt: ['rabbit', 'ring', 'robot'], heSound: 'ר רַכָּה, בְּלִי לְגַלְגֵּל' },
   m: { name: 'em', sound: 'mmmmm', word: 'moon', he: 'יָרֵחַ', hunt: ['mouse', 'milk', 'map'], heSound: 'כְּמוֹ מ' },
   d: { name: 'dee', sound: 'duh', word: 'dog', he: 'כֶּלֶב', hunt: ['duck', 'door', 'drum'], heSound: 'כְּמוֹ ד' },
   g: { name: 'gee', sound: 'guh', word: 'goat', he: 'עֵז', hunt: ['gift', 'guitar', 'grapes'], heSound: 'כְּמוֹ ג' },
-  o: { name: 'oh', sound: 'aw', word: 'octopus', he: 'תְּמָנוּן', hunt: ['orange', 'ox', 'otter'], heSound: 'כְּמוֹ אוֹ פְּתוּחָה' },
+  o: { name: 'oh', sound: 'aw', word: 'octopus', he: 'תְּמָנוּן', hunt: ['ox', 'otter'], heSound: 'כְּמוֹ אוֹ פְּתוּחָה' },
   u: { name: 'you', sound: 'uh', word: 'umbrella', he: 'מִטְרִיָּה', hunt: ['up', 'under', 'umpire'], heSound: 'כְּמוֹ אַ קְצָרָה' },
   l: { name: 'el', sound: 'llll', word: 'lion', he: 'אַרְיֵה', hunt: ['leaf', 'lemon', 'lamp'], heSound: 'כְּמוֹ ל' },
   f: { name: 'eff', sound: 'ffff', word: 'fish', he: 'דָּג', hunt: ['frog', 'flower', 'fox'], heSound: 'כְּמוֹ פ' },
@@ -42,6 +43,20 @@ export const LETTERS: Record<string, LetterInfo> = {
   y: { name: 'why', sound: 'yuh', word: 'yo-yo', he: 'יוֹ-יוֹ', hunt: ['yak', 'yarn', 'yogurt'], heSound: 'כְּמוֹ י' },
   x: { name: 'ex', sound: 'ks', word: 'box', he: 'קֻפְסָה', hunt: ['fox', 'six', 'ox'], heSound: 'כְּמוֹ קְס, בְּסוֹף הַמִּלָּה' },
   q: { name: 'cue', sound: 'kwuh', word: 'queen', he: 'מַלְכָּה', hunt: ['quilt', 'question', 'quiet'], heSound: 'כְּמוֹ ק וְו׳ בְּיַחַד' },
+}
+// ---------- sounds and word segments ----------
+/** Recorded sound of a letter (audio/phonemes/<id>.mp3): c shares /k/ with k; q is /kw/ (always written qu); x is /ks/. */
+export const soundOf = (l: string) => (l === 'c' ? 'k' : l)
+/** Graphemes of a word, one sound each. Explicit where the spelling is not one letter per sound: qu is one (/kw/).
+ *  x stays one grapheme for /ks/ (box = b|o|x). scripts/audit.ts lists every bank word with its segments. */
+const SEG_OVERRIDE: Record<string, string[]> = { quiz: ['qu', 'i', 'z'] }
+export const segments = (w: string) => SEG_OVERRIDE[w] ?? w.split('')
+/** Sound id of a grapheme: qu -> q, c -> k, otherwise the letter. */
+export const segSound = (g: string) => (g === 'qu' ? 'q' : soundOf(g))
+/** The part of a key word that carries the letter's sound, to mark it: x ends box, q is written qu. */
+export function keyMark(l: string, word: string): [string, string, string] {
+  const i = l === 'x' ? word.lastIndexOf('x') : 0, n = l === 'q' ? 2 : 1
+  return [word.slice(0, i), word.slice(i, i + n), word.slice(i + n)]
 }
 /** First sound of a picture word, by sound not spelling: c and k (and the k of qu) start the same way. */
 export const onset = (w: string) => ({ c: 'k', q: 'k' } as Record<string, string>)[w[0]] ?? w[0]
@@ -78,6 +93,15 @@ export const WORDS: WordInfo[] = [
   { w: 'van', he: 'מִסְחָרִית' }, { w: 'vet', he: 'וֶטֶרִינָר' }, { w: 'yes', he: 'כֵּן' }, { w: 'box', he: 'קֻפְסָה' },
   { w: 'six', he: 'שֵׁשׁ' }, { w: 'quiz', he: 'חִידוֹן' },
 ]
+/** The words each letter group teaches on purpose (one list per LETTER_GROUPS entry): modeled, practiced, then checked
+ *  in its words lesson and the only words its review and later reviews ask for. The map title of a words lesson is its
+ *  list. Other decodable words are offered once as a guided "new word to try" and never checked. */
+export const CORE_WORDS = [
+  ['at', 'sat', 'pat', 'tap'], ['pin', 'sit', 'nap', 'tin'], ['cat', 'hen', 'kit', 'net'], ['rat', 'map', 'red', 'dad'],
+  ['dog', 'sun', 'pot', 'leg'], ['fan', 'bed', 'bus', 'fig'], ['jam', 'zip', 'web', 'jug'], ['van', 'yes', 'box', 'quiz'],
+]
+/** Core words of groups 0..gi. */
+export const coreUpTo = (gi: number) => CORE_WORDS.slice(0, Math.max(0, gi + 1)).flat()
 /** Words a learner can sound out with the letters she has met. */
 export const decodable = (known: string[]) => WORDS.filter((x) => x.w.split('').every((c) => known.includes(c)))
 

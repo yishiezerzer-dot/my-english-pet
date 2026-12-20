@@ -1,6 +1,6 @@
 // Blend: the letters light up one by one with their sounds, then the whole word, then its picture appears.
 import { useState } from 'react'
-import { WORDS, picId } from '../../content'
+import { WORDS, picId, segments } from '../../content'
 import { blendWord, sayEn, sayLetterSound } from '../../audio'
 import { Btn, Icon } from '../../kit'
 import { Pic } from '../../art/Pic'
@@ -24,7 +24,7 @@ export function Blend({ step, api }: StepProps<{ t: 'blend'; w: string }>) {
   return (
     <div className="ln-step ln-blend enter">
       <div className="ln-blend-word" dir="ltr">
-        {w.split('').map((c, i) => (
+        {segments(w).map((c, i) => (
           <button key={i} className={`ln-blend-letter ${lit === i ? 'lit' : ''} ${lit > i ? 'past' : ''}`} onClick={() => sayLetterSound(c)}>
             <span className="en">{c}</span>
           </button>

@@ -1,6 +1,6 @@
 // Read the word (sound it out), then choose its picture.
 import { useMemo, useState } from 'react'
-import { picId } from '../../content'
+import { picId, segments } from '../../content'
 import { blendWord, sayEn, sayLetterSound } from '../../audio'
 import { Icon } from '../../kit'
 import { Pic } from '../../art/Pic'
@@ -17,7 +17,7 @@ export function ReadMatch({ step, api }: StepProps<{ t: 'read-match'; w: string;
     <div className="ln-step enter">
       <div className="ln-read-card sheet">
         <div className="ln-read-word" dir="ltr">
-          {w.split('').map((ch, i) => <button key={i} className={`en ${lit === i ? 'lit' : ''}`} onClick={() => sayLetterSound(ch)}>{ch}</button>)}
+          {segments(w).map((ch, i) => <button key={i} className={`en ${lit === i ? 'lit' : ''}`} onClick={() => sayLetterSound(ch)}>{ch}</button>)}
         </div>
         <button className="icon-btn ln-help" aria-label="עֶזְרָה" onClick={help}><Icon n="slow" /></button>
       </div>

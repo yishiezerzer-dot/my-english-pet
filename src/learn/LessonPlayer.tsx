@@ -57,7 +57,9 @@ type Result = { stars: 1 | 2 | 3; coins: number; xp: number; levelUp: boolean }
 export function LessonPlayer({ lessonId, onExit, onDone }: { lessonId: string; onExit: () => void; onDone: () => void }) {
   const { p, db, answer, finishLesson } = useGame()
   const lesson = lessonById(lessonId)
-  const steps = useMemo(() => (lesson ? lesson.build().filter((s) => s.t !== 'say-it' || db.settings.mic) : []), [lessonId]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Built once per visit, with her own skills so up to two of her due items come first (a stable plan for the session).
+  const [steps, setSteps] = useState<Step[]>(() => (lesson && p ? lesson.build(Math.random, { skills: p.skills, now: Date.now() }).filter((s) => s.t !== 'say-it' || db.settings.mic) : []))
+  const stepsRef = useRef(steps)
   const [i, setI] = useState(0)
   const [line, setLine] = useState('')
   const [anim, setAnim] = useState<Anim>('idle')
@@ -83,22 +85,31 @@ export function LessonPlayer({ lessonId, onExit, onDone }: { lessonId: string; o
     if (!alive.current || finished.current || !pid.current) return
     const at = stepRef.current
     missed.current = false
-    if (at + 1 < steps.length) { stepRef.current = at + 1; setI(at + 1); setAnim('idle'); setMood('happy'); return }
-    stepRef.current = steps.length
+    const n = stepsRef.current.length
+    if (at + 1 < n) { stepRef.current = at + 1; setI(at + 1); setAnim('idle'); setMood('happy'); return }
+    stepRef.current = n
     finished.current = true
     const r = finishLesson({ lessonId, profileId: pid.current, firstTry: score.current.first, total: score.current.total })
     setResult(r)
-  }, [steps.length, finishLesson, lessonId])
+  }, [finishLesson, lessonId])
 
   const api: StepApi = useMemo(() => ({
     say: (he) => { setLine(he); return sayHe(he, quiet) },
     right: (skills, o = {}) => {
       if (!alive.current || finished.current) return
-      const at = stepRef.current, ok = !missed.current
+      const at = stepRef.current, step = stepsRef.current[at]
+      // o.helped: the step names the skills that needed help itself (match-case: only the pairs she mixed up)
+      const ok = o.helped ? o.helped.length === 0 : !missed.current
       if (!o.free) {
         score.current.total++; if (ok) score.current.first++
-        const how = !ok ? 'helped' : steps[at]?.check ? 'alone' : 'guided'
-        skills.forEach((k) => answer(k, how))
+        const base = step?.check ? 'alone' : 'guided'
+        skills.forEach((k) => answer(k, (o.helped ? o.helped.includes(k) : !ok) ? 'helped' : base))
+        // needed help on a check: show the same question again after two other steps (once, as practice)
+        if (!ok && step?.check && !step.again) {
+          const list = [...stepsRef.current], again: Step = { ...step, check: false, again: true }
+          list.splice(Math.min(at + 3, list.length), 0, again)
+          stepsRef.current = list; setSteps(list)
+        }
       }
       missed.current = false
       sfx('good')

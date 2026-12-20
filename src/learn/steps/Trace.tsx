@@ -66,7 +66,7 @@ export function Trace({ step, api }: StepProps<{ t: 'trace'; l: string; upper: b
     if (at + 1 < strokes.length) { api.pop(); setAt(at + 1); setDemo((d) => d + 1); return }
     if (finished.current) return
     finished.current = true; setAt(strokes.length)
-    api.right([`trace:${l}`], { say: () => sayLetterName(l) })
+    api.right([`trace:${upper ? l.toUpperCase() : l}`], { say: () => sayLetterName(l) }) // trace:s and trace:S: two motor skills
   }
   const down = (e: PointerEvent) => {
     if (finished.current) return

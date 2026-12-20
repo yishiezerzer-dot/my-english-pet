@@ -4,12 +4,13 @@ import { useGame } from '../state'
 import { Bunny, type Anim, type Mood } from '../art/Bunny'
 import { Pic } from '../art/Pic'
 import { He } from '../kit'
-import { sayHe, sfx, stopSpeaking } from '../audio'
+import { sayEn, sayHe, sfx, stopSpeaking } from '../audio'
 import { ITEMS, VOCAB, itemById } from '../content'
 import type { NeedKey } from './common'
 import { SayBubble, moodOf, pickOne, praise, shuffle, wait } from './common'
 import { Bubble, Flower, GardenCarrot, PIcon } from './icons'
 import { ItemArt } from './world'
+import { listenKey, wordFirst } from './vocab'
 import {
   CLEAN, COUNT_EN, DIRTY, FOOD_ASK, FULL, FUN, GARDEN, GOOD_MORNING, GOOD_NIGHT, HAPPY, LETS_PLAY, NOT_THERE, NO_THANKS, ROOM_EN, SLEEPY,
   THANK_YOU, TICKLE, TOY_ASK, WASH, YUM, type BodyPart, type Line, type Room,
@@ -71,17 +72,22 @@ export function Kitchen() {
     const avail = FOODS.filter((f) => f.free || (r.latest.current.inv[f.id] ?? 0) > 0).map((f) => f.id)
     const options = avail.filter((id) => id !== last.current)
     const id = pickOne(options.length ? options : avail); last.current = id
-    setWant(id); r.flash('talk', 1800); await r.say(FOOD_ASK[id])
+    setWant(id); r.flash('talk', 1800); await r.say(askFor(id))
   }
+  // a food she has picked right fewer than two times is asked by its word alone ("carrot"), then by the full request
+  const askFor = (id: string): Line => { const it = itemById(id)!; return wordFirst(r.latest.current, id) ? { t: it.en, he: it.he, play: () => sayEn(it.en) } : FOOD_ASK[id] }
+  const missed = useRef(false)
   useEffect(() => { enterRoom('kitchen', r.alive).then((ok) => { if (ok) ask() }) }, []) // eslint-disable-line
   const give = async (id: string) => {
     if (!want) return ask()
     if (id !== want) {
       setBad(id); setTimeout(() => setBad(null), 500); sfx('oops'); r.flash('shake', 1200, 'thinking')
-      const my = ++r.seq.current; await r.say(NO_THANKS); if (r.alive.current && r.seq.current === my) await r.say(FOOD_ASK[want])
+      missed.current = true
+      const my = ++r.seq.current; await r.say(NO_THANKS); if (r.alive.current && r.seq.current === my) await r.say(askFor(want))
       return
     }
     const it = itemById(id)!
+    r.answer(listenKey(id), missed.current ? 'helped' : 'guided'); missed.current = false
     r.seq.current++; setWant(null); sfx('munch'); r.flash('eat', 1600)
     r.mut((pr) => { pr.needs.hunger = Math.min(100, pr.needs.hunger + (it.boost ?? 15)); if (!it.free) pr.inv[id] = Math.max(0, (pr.inv[id] ?? 0) - 1) })
     r.earn(1, 1)
@@ -90,7 +96,7 @@ export function Kitchen() {
   }
   return <>
     {r.line && <SayBubble line={r.line} />}
-    <Stage anim={r.anim} mood={r.mood} onTap={() => (want ? FOOD_ASK[want].play() : ask())} />
+    <Stage anim={r.anim} mood={r.mood} onTap={() => (want ? askFor(want).play() : ask())} />
     <div className="fp-tray" dir="ltr">
       {tray.map((f) => (
         <button key={f.id} className={`fp-tray-item ${bad === f.id ? 'wrong' : ''}`} onClick={() => { sfx('tap'); give(f.id) }}>
