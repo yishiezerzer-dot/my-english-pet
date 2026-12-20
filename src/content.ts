@@ -43,6 +43,17 @@ export const LETTERS: Record<string, LetterInfo> = {
   x: { name: 'ex', sound: 'ks', word: 'box', he: 'קֻפְסָה', hunt: ['fox', 'six', 'ox'], heSound: 'כְּמוֹ קְס, בְּסוֹף הַמִּלָּה' },
   q: { name: 'cue', sound: 'kwuh', word: 'queen', he: 'מַלְכָּה', hunt: ['quilt', 'question', 'quiet'], heSound: 'כְּמוֹ ק וְו׳ בְּיַחַד' },
 }
+/** First sound of a picture word, by sound not spelling: c and k (and the k of qu) start the same way. */
+export const onset = (w: string) => ({ c: 'k', q: 'k' } as Record<string, string>)[w[0]] ?? w[0]
+/** Sound-hunt candidates for a letter: its key word + hunt words as targets, and every other picture word whose first
+ *  sound differs (for x, which ends words: every word without an x sound at the end). No hyphenated words. */
+export function huntPool(l: string): { targets: string[]; distractors: string[] } {
+  const info = LETTERS[l], end = l === 'x'
+  const all = [...new Set(Object.values(LETTERS).flatMap((v) => [v.word, ...v.hunt]))].filter((w) => !w.includes('-'))
+  const targets = [info.word, ...info.hunt].filter((w) => !w.includes('-'))
+  const distractors = all.filter((w) => !targets.includes(w) && (end ? !/(x|cks|ks)$/.test(w) && !w.includes('x') : onset(w) !== onset(l)))
+  return { targets, distractors }
+}
 /** Pairs that look or sound alike: offered together on purpose once a letter is known. */
 export const CONFUSABLE = ['bd', 'pq', 'mn', 'ij', 'ce', 'gq', 'ou', 'sz', 'vw', 'kh', 'lt', 'fi']
 

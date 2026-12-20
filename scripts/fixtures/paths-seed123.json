@@ -6,7 +6,12 @@
   },
   {
    "t": "sound-hunt",
-   "l": "s"
+   "l": "s",
+   "words": [
+    "sock",
+    "moon",
+    "tiger"
+   ]
   },
   {
    "t": "trace",
@@ -14,30 +19,9 @@
    "upper": false
   },
   {
-   "t": "find-letter",
-   "l": "s",
-   "by": "sound",
-   "pool": [
-    "s",
-    "m",
-    "t"
-   ]
-  },
-  {
    "t": "trace",
    "l": "s",
    "upper": true
-  },
-  {
-   "t": "find-letter",
-   "l": "s",
-   "by": "name",
-   "pool": [
-    "a",
-    "t",
-    "o",
-    "s"
-   ]
   },
   {
    "t": "match-case",
@@ -46,45 +30,173 @@
    ]
   },
   {
+   "t": "sound-hunt",
+   "l": "s",
+   "words": [
+    "sun",
+    "moon"
+   ],
+   "check": true
+  },
+  {
    "t": "say-it",
    "en": "sun"
   }
  ],
- "words-1": [
+ "letter-a": [
   {
-   "t": "blend",
-   "w": "tap"
+   "t": "sound-hunt",
+   "l": "s",
+   "words": [
+    "sock",
+    "moon"
+   ],
+   "check": true
   },
   {
-   "t": "build-word",
-   "w": "tap",
+   "t": "meet-letter",
+   "l": "a"
+  },
+  {
+   "t": "sound-hunt",
+   "l": "a",
+   "words": [
+    "ant",
+    "sun",
+    "pig"
+   ]
+  },
+  {
+   "t": "trace",
+   "l": "a",
+   "upper": false
+  },
+  {
+   "t": "trace",
+   "l": "a",
+   "upper": true
+  },
+  {
+   "t": "find-letter",
+   "l": "a",
+   "by": "sound",
    "pool": [
-    "t",
-    "p",
+    "a",
+    "s"
+   ],
+   "check": true
+  },
+  {
+   "t": "find-letter",
+   "l": "s",
+   "by": "name",
+   "pool": [
+    "a",
+    "s"
+   ],
+   "check": true
+  },
+  {
+   "t": "match-case",
+   "letters": [
     "a",
     "s"
    ]
   },
   {
-   "t": "read-match",
-   "w": "tap",
-   "choices": [
-    "at",
-    "tap",
-    "sat"
-   ]
+   "t": "say-it",
+   "en": "apple"
+  }
+ ],
+ "letter-t": [
+  {
+   "t": "find-letter",
+   "l": "a",
+   "by": "sound",
+   "pool": [
+    "a",
+    "s"
+   ],
+   "check": true
+  },
+  {
+   "t": "meet-letter",
+   "l": "t"
   },
   {
    "t": "blend",
    "w": "at"
   },
   {
-   "t": "read-match",
-   "w": "at",
+   "t": "blend",
+   "w": "sat"
+  },
+  {
+   "t": "trace",
+   "l": "t",
+   "upper": false
+  },
+  {
+   "t": "trace",
+   "l": "t",
+   "upper": true
+  },
+  {
+   "t": "sight-find",
+   "w": "sat",
    "choices": [
-    "tap",
-    "pat",
+    "at",
+    "sat"
+   ],
+   "key": "word",
+   "check": true
+  },
+  {
+   "t": "find-letter",
+   "l": "t",
+   "by": "name",
+   "pool": [
+    "s",
+    "a",
+    "t"
+   ],
+   "check": true
+  },
+  {
+   "t": "word-pick",
+   "w": "sat",
+   "choices": [
+    "sat",
     "at"
+   ],
+   "check": true
+  },
+  {
+   "t": "say-it",
+   "en": "tiger"
+  }
+ ],
+ "letter-p": [
+  {
+   "t": "meet-letter",
+   "l": "p"
+  },
+  {
+   "t": "find-letter",
+   "l": "t",
+   "by": "sound",
+   "pool": [
+    "p",
+    "t"
+   ]
+  },
+  {
+   "t": "find-letter",
+   "l": "p",
+   "by": "sound",
+   "pool": [
+    "p",
+    "t"
    ]
   },
   {
@@ -92,39 +204,154 @@
    "w": "pat"
   },
   {
+   "t": "blend",
+   "w": "tap"
+  },
+  {
+   "t": "trace",
+   "l": "p",
+   "upper": false
+  },
+  {
+   "t": "trace",
+   "l": "p",
+   "upper": true
+  },
+  {
    "t": "build-word",
    "w": "pat",
    "pool": [
-    "t",
-    "p",
-    "a"
-   ]
+    "s"
+   ],
+   "check": true
   },
   {
-   "t": "read-match",
-   "w": "pat",
+   "t": "sight-find",
+   "w": "sat",
    "choices": [
     "sat",
-    "tap",
     "pat"
-   ]
+   ],
+   "key": "word",
+   "check": true
+  },
+  {
+   "t": "say-it",
+   "en": "pig"
+  }
+ ],
+ "words-1": [
+  {
+   "t": "blend",
+   "w": "at"
   },
   {
    "t": "blend",
    "w": "sat"
   },
   {
+   "t": "blend",
+   "w": "pat"
+  },
+  {
+   "t": "blend",
+   "w": "tap"
+  },
+  {
    "t": "read-match",
+   "w": "pat",
+   "choices": [
+    "sat",
+    "pat",
+    "tap"
+   ]
+  },
+  {
+   "t": "read-match",
+   "w": "tap",
+   "choices": [
+    "sat",
+    "pat",
+    "tap"
+   ],
+   "check": true
+  },
+  {
+   "t": "build-word",
    "w": "sat",
+   "pool": [
+    "s",
+    "p"
+   ],
+   "check": true
+  },
+  {
+   "t": "say-it",
+   "en": "pat"
+  }
+ ],
+ "review-1": [
+  {
+   "t": "find-letter",
+   "l": "t",
+   "by": "sound",
+   "pool": [
+    "p",
+    "t"
+   ],
+   "check": true
+  },
+  {
+   "t": "find-letter",
+   "l": "t",
+   "by": "name",
+   "pool": [
+    "s",
+    "a",
+    "t",
+    "p"
+   ],
+   "check": true
+  },
+  {
+   "t": "sound-hunt",
+   "l": "a",
+   "words": [
+    "alligator",
+    "pig"
+   ],
+   "check": true
+  },
+  {
+   "t": "match-case",
+   "letters": [
+    "s",
+    "a",
+    "t",
+    "p"
+   ]
+  },
+  {
+   "t": "word-pick",
+   "w": "tap",
    "choices": [
     "tap",
     "pat",
     "sat"
-   ]
+   ],
+   "check": true
   },
   {
-   "t": "say-it",
-   "en": "tap"
+   "t": "find-letter",
+   "l": "a",
+   "by": "sound",
+   "pool": [
+    "s",
+    "a",
+    "t",
+    "p"
+   ],
+   "check": true
   }
  ]
 }

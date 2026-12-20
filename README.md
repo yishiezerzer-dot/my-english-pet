@@ -21,6 +21,9 @@ Use Chrome or Edge (best Hebrew and English speech voices). Tap once on the firs
   python scripts/gen_audio.py --dry-run      # what is missing or has a changed input
   python scripts/gen_audio.py                # stage takes in audio-staging/ (public/audio is never touched)
   python scripts/gen_audio.py --only he/814f82ef.mp3   # retake one clip
+  # letter sounds and letter names: three candidate takes each (phonemes/s~1.mp3, ~2, ~3), cut from Noa's output
+  uv run --project ../BlueTTS python scripts/gen_phonics.py --sounds satpin --names abcdefghijklmnopqrstuvwxyz
+  #   approve ONE take per clip (phonemes/s~2.mp3<TAB>your name): it ships as phonemes/s.mp3
   # listen to the takes in audio-staging/, then list the approved ones in audio-staging/approved.txt:
   #   he/814f82ef.mp3<TAB>your name<TAB>optional note
   python scripts/promote_audio.py --dry-run
@@ -30,7 +33,8 @@ Use Chrome or Edge (best Hebrew and English speech voices). Tap once on the firs
   BlueTTS is required; there is no automatic fallback. `--engine edge` uses the Microsoft voices "Hila"/"Ava" (needs `pip install edge-tts`) only when asked for, and it cannot read exact pronunciations (`ipa:` lines are left out). A take that fails its decode/level checks is reported and nothing ships. Generating or decoding cleanly never counts as approval.
 - `npm run audit` (also run in CI before every deploy) checks lesson IDs, 500 seeded builds of every lesson, saved-data migration fixtures, and that every shipped clip still matches its ledger checksum. `python scripts/gen_audio.py --check` checks the ledger and manifest from the generator side.
 - Anything without a recording (e.g. a line not approved yet) falls back to the device's speech voice; so does a clip that fails to load or stalls (after 6 seconds).
-- Isolated phoneme recordings (`public/audio/phonemes/<letter>.mp3`) are not included yet. Until they are, letter sounds use the device voice, which is only an approximation.
+- Letter sounds (`public/audio/phonemes/<letter>.mp3`) are never synthesised from a spelling (the device voice reads "sssss" as "ess ess ess"). Until a letter's sound is approved, its sound button plays the key word ("sun") instead, and questions about that sound are played but not scored.
+- Answers are logged as evidence: right first try on an independent check (`check` steps) moves a skill's review schedule; right first try on a practice step counts as guided; right after a mistake or after the sound-it-out button counts as helped. Reading (`word:`) and building (`build:`) a word are logged apart.
 - The optional "say it" step is off unless an adult turns it on in settings. It records and plays back locally only; nothing is uploaded, kept or graded, and the microphone is released when the step ends.
 - The release before this pipeline is tagged `audio-baseline-84c5a1e` (all 1,027 clips and the manifest) for rollback.
 

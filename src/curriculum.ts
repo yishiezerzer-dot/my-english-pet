@@ -1,9 +1,11 @@
 // The learning path: an ordered list of lessons, each a list of steps. Steps are data; src/learn renders them.
-import { LETTER_GROUPS, LETTERS, SENTENCES, SENTENCE_LESSONS, SIGHT_LESSONS, STORIES, decodable, WORDS } from './content'
+import { LETTER_GROUPS, LETTERS, SENTENCES, SENTENCE_LESSONS, SIGHT_LESSONS, STORIES, decodable, onset, WORDS } from './content'
 
-export type Step =
+/** check: independent evidence (answered right first try it moves the skill's schedule); other steps model or guide. */
+export type Step = StepBody & { check?: boolean }
+type StepBody =
   | { t: 'meet-letter'; l: string }                         // big letter (lower + upper), name, sound, key picture word, bunny explains
-  | { t: 'sound-hunt'; l: string }                          // which picture starts with the sound? (3-4 pictures)
+  | { t: 'sound-hunt'; l: string; words?: string[] }        // which picture starts with the sound? words = [target, ...others], else drawn from huntPool
   | { t: 'trace'; l: string; upper: boolean }               // trace the letter with a finger, stroke by stroke
   | { t: 'find-letter'; l: string; by: 'name' | 'sound'; pool: string[] } // hear it, tap the right letter
   | { t: 'match-case'; letters: string[] }                  // pair upper with lower case
@@ -12,7 +14,8 @@ export type Step =
   | { t: 'build-word'; w: string; pool: string[] }          // hear the word, put its letters in order
   | { t: 'read-match'; w: string; choices: string[] }       // read a word, pick its picture
   | { t: 'sight-meet'; w: string }                          // meet a sight word inside its example sentence
-  | { t: 'sight-find'; w: string; choices: string[] }       // hear a sight word, tap it
+  | { t: 'sight-find'; w: string; choices: string[]; key?: 'word' } // hear a word, tap its printed card (key: skill prefix, default sight)
+  | { t: 'word-pick'; w: string; choices: string[] }        // see a picture, read the printed words (no audio) and pick the one it shows
   | { t: 'sentence-read'; s: string; choices: string[] }    // tap words to hear them, then pick the matching picture (choices = picture ids)
   | { t: 'sentence-build'; s: string }                      // put shuffled word tiles in order
   | { t: 'story'; id: string }                              // read a short picture book, then answer one question
@@ -40,6 +43,8 @@ export const parkMiller = (seed: number): Rng => { let s = seed % 2147483647 || 
 const pick = <T,>(a: T[], n: number): T[] => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b.slice(0, n) }
 const others = (target: string, pool: string[], n: number) => pick(pool.filter((x) => x !== target), n)
 const withTarget = (target: string, pool: string[], n: number) => pick([target, ...others(target, pool, n - 1)], n)
+/** Letters to offer with l in a "which letter makes this sound?" question: never two that sound the same (c, k, q). */
+const bySound = (l: string, pool: string[]) => pool.filter((x) => x === l || onset(x) !== onset(l))
 
 function letterLesson(l: string, known: string[]): Step[] {
   const pool = known.length >= 3 ? known : ['s', 'a', 't', 'p', 'm', 'o']
@@ -47,13 +52,84 @@ function letterLesson(l: string, known: string[]): Step[] {
     { t: 'meet-letter', l },
     { t: 'sound-hunt', l },
     { t: 'trace', l, upper: false },
-    { t: 'find-letter', l, by: 'sound', pool: withTarget(l, pool, 3) },
+    { t: 'find-letter', l, by: 'sound', pool: withTarget(l, bySound(l, pool), 3) },
     { t: 'trace', l, upper: true },
     { t: 'find-letter', l, by: 'name', pool: withTarget(l, pool, 4) },
     { t: 'match-case', letters: withTarget(l, known.length ? known : [l], Math.min(4, Math.max(1, known.length))) },
     { t: 'say-it', en: LETTERS[l].word },
   ]
 }
+// ---------- the first six sessions (docs/CLAUDE-REVIEW.md section 2): model, guided practice, then independent checks ----------
+const alone = (s: StepBody): Step => ({ ...s, check: true })
+const PILOT: Record<string, () => Step[]> = {
+  's': () => [
+    { t: 'meet-letter', l: 's' },
+    { t: 'sound-hunt', l: 's', words: ['sock', ...pick(['pig', 'moon', 'tiger'], 2)] },
+    { t: 'trace', l: 's', upper: false },
+    { t: 'trace', l: 's', upper: true },
+    { t: 'match-case', letters: ['s'] }, // one pair: a demonstration, not scored
+    alone({ t: 'sound-hunt', l: 's', words: [...pick(['sun', 'sock'], 1), ...pick(['pig', 'moon'], 1)] }),
+    { t: 'say-it', en: 'sun' },
+  ],
+  'a': () => [
+    alone({ t: 'sound-hunt', l: 's', words: [...pick(['sun', 'sock'], 1), ...pick(['pig', 'moon'], 1)] }), // recall s
+    { t: 'meet-letter', l: 'a' },
+    { t: 'sound-hunt', l: 'a', words: ['ant', 'sun', ...pick(['pig', 'moon'], 1)] },
+    { t: 'trace', l: 'a', upper: false },
+    { t: 'trace', l: 'a', upper: true },
+    ...pick<StepBody[]>([[{ t: 'find-letter', l: 'a', by: 'name', pool: ['a', 's'] }, { t: 'find-letter', l: 's', by: 'sound', pool: ['a', 's'] }],
+      [{ t: 'find-letter', l: 'a', by: 'sound', pool: ['a', 's'] }, { t: 'find-letter', l: 's', by: 'name', pool: ['a', 's'] }]], 1)[0].map(alone),
+    { t: 'match-case', letters: ['a', 's'] },
+    { t: 'say-it', en: 'apple' },
+  ],
+  't': () => [
+    alone({ t: 'find-letter', l: 'a', by: 'sound', pool: ['a', 's'] }), // recall a
+    { t: 'meet-letter', l: 't' },
+    { t: 'blend', w: 'at' },
+    { t: 'blend', w: 'sat' },
+    { t: 'trace', l: 't', upper: false },
+    { t: 'trace', l: 't', upper: true },
+    alone({ t: 'sight-find', w: pick(['at', 'sat'], 1)[0], choices: ['at', 'sat'], key: 'word' }),
+    alone({ t: 'find-letter', l: 't', by: 'name', pool: ['s', 'a', 't'] }),
+    alone({ t: 'word-pick', w: 'sat', choices: ['sat', 'at'] }),
+    { t: 'say-it', en: 'tiger' },
+  ],
+  'p': () => [
+    { t: 'meet-letter', l: 'p' },
+    ...pick(['p', 't'], 2).map((x): Step => ({ t: 'find-letter', l: x, by: 'sound', pool: ['p', 't'] })), // /p/ against /t/
+    { t: 'blend', w: 'pat' },
+    { t: 'blend', w: 'tap' },
+    { t: 'trace', l: 'p', upper: false },
+    { t: 'trace', l: 'p', upper: true },
+    alone({ t: 'build-word', w: 'pat', pool: ['s'] }),
+    alone({ t: 'sight-find', w: pick(['pat', 'sat'], 1)[0], choices: ['sat', 'pat'], key: 'word' }),
+    { t: 'say-it', en: 'pig' },
+  ],
+}
+function pilotWords(): Step[] {
+  const [w1, w2, w3] = pick(['sat', 'pat', 'tap'], 3)
+  return [
+    ...['at', 'sat', 'pat', 'tap'].map((w): Step => ({ t: 'blend', w })),
+    { t: 'read-match', w: w1, choices: ['sat', 'pat', 'tap'] },
+    alone({ t: 'read-match', w: w2, choices: ['sat', 'pat', 'tap'] }), // read on her own, then
+    alone({ t: 'build-word', w: w3, pool: ['s', 'p'] }),               // build a different word: logged as word: and build:
+    { t: 'say-it', en: w1 },
+  ]
+}
+function pilotReview(): Step[] {
+  const [a, b] = pick(['s', 'a', 't', 'p'], 2)
+  return [
+    alone({ t: 'find-letter', l: pick(['p', 't'], 1)[0], by: 'sound', pool: ['p', 't'] }), // the contrast from session p
+    alone({ t: 'find-letter', l: a, by: 'name', pool: ['s', 'a', 't', 'p'] }),
+    alone({ t: 'sound-hunt', l: 'a', words: [...pick(['alligator', 'astronaut'], 1), ...pick(['pig', 'moon'], 1)] }), // a new picture for a
+    { t: 'match-case', letters: ['s', 'a', 't', 'p'] },
+    alone({ t: 'word-pick', w: 'tap', choices: ['tap', 'pat', 'sat'] }),
+    alone({ t: 'find-letter', l: b, by: 'sound', pool: ['s', 'a', 't', 'p'] }),
+  ]
+}
+/** Lesson ids built by the pilot plans above. */
+export const PILOT_IDS = ['letter-s', 'letter-a', 'letter-t', 'letter-p', 'words-1', 'review-1']
+
 function wordsLesson(known: string[], fresh: string[]): Step[] {
   const can = decodable(known).map((x) => x.w)
   const focus = pick(can.filter((w) => w.split('').some((c) => fresh.includes(c))), 4)
@@ -70,7 +146,7 @@ function reviewLesson(known: string[]): Step[] {
   const ls = pick(known, 4)
   const can = decodable(known).map((x) => x.w)
   return [
-    ...ls.map((l, i): Step => ({ t: 'find-letter', l, by: i % 2 ? 'name' : 'sound', pool: withTarget(l, known, 4) })),
+    ...ls.map((l, i): Step => (i % 2 ? { t: 'find-letter', l, by: 'name', pool: withTarget(l, known, 4) } : { t: 'find-letter', l, by: 'sound', pool: withTarget(l, bySound(l, known), 4) })),
     { t: 'match-case', letters: pick(known, 4) },
     ...pick(can, 3).map((w): Step => ({ t: 'read-match', w, choices: withTarget(w, can, 3) })),
     ...pick(can, 1).map((w): Step => ({ t: 'build-word', w, pool: pick([...new Set([...w.split(''), ...others('', known, 2)])], 5) })),
@@ -84,11 +160,11 @@ function buildPath(): Lesson[] {
     for (const l of g) {
       known.push(l)
       const k = [...known]
-      out.push({ id: `letter-${l}`, kind: 'letter', chapter: 1, titleHe: `הָאוֹת ${l.toUpperCase()}`, titleEn: `${l.toUpperCase()} ${l}`, letters: k, build: (rng = Math.random) => seeded(rng, () => letterLesson(l, k)) })
+      out.push({ id: `letter-${l}`, kind: 'letter', chapter: 1, titleHe: `הָאוֹת ${l.toUpperCase()}`, titleEn: `${l.toUpperCase()} ${l}`, letters: k, build: (rng = Math.random) => seeded(rng, () => PILOT[l]?.() ?? letterLesson(l, k)) })
     }
     const k = [...known], fresh = g.split('')
-    out.push({ id: `words-${gi + 1}`, kind: 'words', chapter: 1, titleHe: 'קוֹרְאִים מִלִּים', titleEn: decodable(k).slice(-3).map((x) => x.w).join(' '), letters: k, build: (rng = Math.random) => seeded(rng, () => wordsLesson(k, fresh)) })
-    out.push({ id: `review-${gi + 1}`, kind: 'review', chapter: 1, titleHe: 'חֲזָרָה', titleEn: fresh.join(' '), letters: k, build: (rng = Math.random) => seeded(rng, () => reviewLesson(k)) })
+    out.push({ id: `words-${gi + 1}`, kind: 'words', chapter: 1, titleHe: 'קוֹרְאִים מִלִּים', titleEn: decodable(k).slice(-3).map((x) => x.w).join(' '), letters: k, build: (rng = Math.random) => seeded(rng, () => (gi === 0 ? pilotWords() : wordsLesson(k, fresh))) })
+    out.push({ id: `review-${gi + 1}`, kind: 'review', chapter: 1, titleHe: 'חֲזָרָה', titleEn: fresh.join(' '), letters: k, build: (rng = Math.random) => seeded(rng, () => (gi === 0 ? pilotReview() : reviewLesson(k))) })
   })
   const all = [...known]
   out.push({ id: 'alphabet-song', kind: 'alphabet', chapter: 1, titleHe: 'שִׁיר הָאָלֶף־בֵּית', titleEn: 'A B C', letters: all, build: (rng = Math.random) => seeded(rng, () => [

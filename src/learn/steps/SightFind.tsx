@@ -4,11 +4,11 @@ import { sayEn } from '../../audio'
 import { SpeakBtn } from '../../kit'
 import { shuffle, useChoice, useIntro, type StepProps } from '../shared'
 
-export function SightFind({ step, api }: StepProps<{ t: 'sight-find'; w: string; choices: string[] }>) {
+export function SightFind({ step, api }: StepProps<{ t: 'sight-find'; w: string; choices: string[]; key?: 'word' }>) {
   const { w } = step
   const cards = useMemo(() => shuffle([...new Set([w, ...step.choices])]), []) // eslint-disable-line react-hooks/exhaustive-deps
   const play = () => sayEn(w)
-  const c = useChoice(w, api, { skills: [`sight:${w}`], hint: 'כִּמְעַט! תַּקְשִׁיבִי שׁוּב.', onMiss: play, sayRight: play })
+  const c = useChoice(w, api, { skills: [`${step.key ?? 'sight'}:${w}`], hint: 'כִּמְעַט! תַּקְשִׁיבִי שׁוּב.', onMiss: play, sayRight: play })
   useIntro(async (live) => {
     await api.say('שִׁמְעִי אֶת הַמִּלָּה וְלַחֲצִי עָלֶיהָ.')
     if (live()) await play()

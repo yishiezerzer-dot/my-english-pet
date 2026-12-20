@@ -1,6 +1,6 @@
 // Find the letter: hear its name or its sound, tap the right letter.
-import { useMemo } from 'react'
-import { sayLetterName, sayLetterSound } from '../../audio'
+import { useEffect, useMemo, useState } from 'react'
+import { hasSound, sayLetterName, sayLetterSound } from '../../audio'
 import { SpeakBtn } from '../../kit'
 import { shuffle, useChoice, useIntro, type StepProps } from '../shared'
 
@@ -8,8 +8,11 @@ export function FindLetter({ step, api }: StepProps<{ t: 'find-letter'; l: strin
   const { l, by } = step
   // c and k make the same sound: never offer both in a sound question
   const tiles = useMemo(() => shuffle([...new Set([l, ...step.pool.filter((x) => !(by === 'sound' && 'ck'.includes(x) && 'ck'.includes(l) && x !== l))])]), []) // eslint-disable-line react-hooks/exhaustive-deps
-  const play = () => (by === 'name' ? sayLetterName(l) : sayLetterSound(l))
-  const c = useChoice(l, api, {
+  // without a recorded sound the cue is the key word ("sun"): the question still plays, but is not scored
+  const [ready, setReady] = useState(by === 'name')
+  useEffect(() => { if (by === 'sound') void hasSound(l).then(setReady) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  const play = async () => { if (by === 'name') await sayLetterName(l); else await sayLetterSound(l) }
+  const c = useChoice(l, api, { free: !ready,
     skills: [by === 'name' ? `letter:${l}` : `sound:${l}`],
     hint: 'כִּמְעַט! בּוֹאִי נַקְשִׁיב שׁוּב.', onMiss: play,
     sayRight: () => (by === 'name' ? sayLetterName(l) : sayLetterSound(l, true)),

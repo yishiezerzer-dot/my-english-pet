@@ -4,7 +4,10 @@ import { PATH } from './curriculum'
 export type ProfileId = 'coral' | 'shanel'
 export const PROFILES: { id: ProfileId; he: string }[] = [{ id: 'coral', he: 'קוֹרָל' }, { id: 'shanel', he: 'שַׁנֶל' }]
 
-export interface SkillState { ok: number; miss: number; streak: number; box: number; due: number; last: number }
+/** ok/streak/box move only on independent evidence (a check step answered right first try). guided = right first try
+ *  on a modeled or supported practice step; miss = right only after a mistake or after asking for help (revisit soon). */
+export interface SkillState { ok: number; miss: number; streak: number; box: number; due: number; last: number; guided?: number }
+export type Evidence = 'alone' | 'guided' | 'helped'
 export interface Needs { hunger: number; fun: number; clean: number; energy: number; t: number }
 export interface Profile {
   id: ProfileId
@@ -63,10 +66,11 @@ export function migrate(raw: string | null, now = Date.now()): { db: DB; ok: boo
 
 // ---------- skills (spaced repetition: right answers push the next review further away) ----------
 const INTERVALS = [0, 0.02, 1, 2, 4, 8, 16] // days
-export function record(p: Profile, key: string, ok: boolean) {
+export function record(p: Profile, key: string, how: Evidence) {
   const s = (p.skills[key] ??= { ok: 0, miss: 0, streak: 0, box: 0, due: 0, last: 0 })
   s.last = Date.now()
-  if (ok) { s.ok++; s.streak++; s.box = Math.min(6, s.box + 1) } else { s.miss++; s.streak = 0; s.box = Math.max(0, s.box - 1) }
+  if (how === 'guided') { s.guided = (s.guided ?? 0) + 1; return } // practice with support: no change to the schedule
+  if (how === 'alone') { s.ok++; s.streak++; s.box = Math.min(6, s.box + 1) } else { s.miss++; s.streak = 0; s.box = Math.max(0, s.box - 1) }
   s.due = Date.now() + INTERVALS[s.box] * DAY
 }
 export const known = (p: Profile, key: string) => { const s = p.skills[key]; return !!s && s.ok >= 3 && s.streak >= 2 }

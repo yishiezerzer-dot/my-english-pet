@@ -22,7 +22,7 @@ export function MatchCase({ step, api }: StepProps<{ t: 'match-case'; letters: s
     if (sel.l === p.l) {
       const nd = [...done, p.l]
       setDone(nd); setSel(null)
-      if (nd.length === letters.length) api.right(letters.map((x) => `case:${x}`), { say: () => sayLetterName(p.l) })
+      if (nd.length === letters.length) api.right(letters.map((x) => `case:${x}`), { say: () => sayLetterName(p.l), free: letters.length < 2 })
       else api.pop()
     } else {
       setBad([sel, p]); setSel(null)

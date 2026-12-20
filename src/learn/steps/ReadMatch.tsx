@@ -10,7 +10,7 @@ export function ReadMatch({ step, api }: StepProps<{ t: 'read-match'; w: string;
   const { w } = step
   const choices = useMemo(() => shuffle([...new Set([w, ...step.choices])]), []) // eslint-disable-line react-hooks/exhaustive-deps
   const [lit, setLit] = useState(-1)
-  const help = () => blendWord(w, setLit).then(() => setLit(-1))
+  const help = () => { if (!c.won) api.helped(); return blendWord(w, setLit).then(() => setLit(-1)) }
   const c = useChoice(w, api, { skills: [`word:${w}`], hint: 'כִּמְעַט! בּוֹאִי נַגִּיד אֶת הַצְּלִילִים אֶחָד אַחֲרֵי הַשֵּׁנִי.', onMiss: help, sayRight: () => sayEn(w) })
   useIntro(() => api.say('קִרְאִי אֶת הַמִּלָּה וּבַחֲרִי אֶת הַתְּמוּנָה הַנְּכוֹנָה.'))
   return (

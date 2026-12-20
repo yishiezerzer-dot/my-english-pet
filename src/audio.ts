@@ -162,29 +162,40 @@ export async function sayLetterName(l: string) {
   if (!f || (await playUrl(f, my)) === 'failed') await utter(LETTERS[l].name, 'en-US', 0.7, my)
   if (my === token) duck(false)
 }
-/** Isolated phoneme. Uses a real recording when present at /audio/phonemes/<l>.mp3; otherwise a respelled TTS fallback. */
-export async function sayLetterSound(l: string, withWord = false) {
+/** Is the isolated sound of this letter recorded (and approved)? Without it, sound questions are not scored. */
+export const hasSound = (l: string) => asset(`phonemes/${l}.mp3`).then((f) => !!f)
+/** Isolated phoneme from /audio/phonemes/<l>.mp3. Never synthesised from a spelling ("sssss" comes out as "ess ess ess"):
+ *  without a clip, the key word ("sun") is played as a demonstration and the result is 'failed'. */
+export async function sayLetterSound(l: string, withWord = false): Promise<PlayStatus> {
   const my = ++token; cancelTts()
   duck(true)
   const f = await asset(`phonemes/${l}.mp3`)
-  if (f) await playUrl(f, my)
-  else await utter(LETTERS[l].sound, 'en-US', 0.45, my, 0.9)
-  if (withWord && my === token) { await wait(350); await enPart(LETTERS[l].word, my) }
+  if (my !== token) return 'cancelled'
+  const st: PlayStatus = f ? await playUrl(f, my) : 'failed'
+  if (my !== token) return 'cancelled'
+  if (st === 'failed' || (withWord && st === 'ended')) { if (st === 'ended') await wait(350); await enPart(LETTERS[l].word, my) }
   if (my === token) duck(false)
+  return my === token ? st : 'cancelled'
 }
-/** Segmented blending: sounds one by one (calls onStep for highlighting), then whole word. */
+/** Segmented blending: each sound with a pause (onStep lights the letter), the sounds again closer together, then the
+ *  natural whole word. A letter without a recorded sound is only lit (no spelled-out TTS), and the pause is not padded. */
 export async function blendWord(word: string, onStep: (i: number) => void) {
   const my = ++token; cancelTts()
   duck(true)
-  for (let i = 0; i < word.length; i++) {
-    if (my !== token) return
-    onStep(i)
-    const f = await asset(`phonemes/${word[i]}.mp3`)
-    if (f) await playUrl(f, my); else await utter(LETTERS[word[i]].sound, 'en-US', 0.45, my, 0.9)
-    await wait(250)
+  const clips = await Promise.all(word.split('').map((c) => asset(`phonemes/${c}.mp3`)))
+  for (const gap of [300, 60]) {
+    for (let i = 0; i < word.length; i++) {
+      if (my !== token) return
+      onStep(i)
+      const f = clips[i]
+      if (!f || (await playUrl(f, my)) === 'failed') await wait(450)
+      await wait(gap)
+    }
+    if (!clips.every(Boolean)) break // the closer pass only makes sense with every sound recorded
   }
+  if (my !== token) return
   onStep(-1); await wait(150)
-  await enPart(word, my, true)
+  await enPart(word, my)
   if (my === token) duck(false)
 }
 export const waitMs = wait

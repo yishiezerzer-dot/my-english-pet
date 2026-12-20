@@ -25,7 +25,7 @@ export function BuildWord({ step, api }: StepProps<{ t: 'build-word'; w: string;
     if (t.c === w[filled]) taps.current++ // a later tap cancels a pending hint
     if (t.c === w[filled]) {
       const u = [...used, t.id]; setUsed(u); setBad(-1)
-      if (u.length === w.length) api.right([`word:${w}`], { say: play })
+      if (u.length === w.length) api.right([`build:${w}`], { say: play })
       else void sayLetterSound(t.c)
     } else {
       setBad(t.id)

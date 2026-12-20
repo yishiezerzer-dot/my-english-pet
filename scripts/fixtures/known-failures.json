@@ -33,5 +33,9 @@
  "phoneme-missing:x",
  "phoneme-missing:y",
  "phoneme-missing:z",
+ "pilot-audio-missing:phonemes/a.mp3",
+ "pilot-audio-missing:phonemes/p.mp3",
+ "pilot-audio-missing:phonemes/s.mp3",
+ "pilot-audio-missing:phonemes/t.mp3",
  "review-targets-not-taught"
 ]

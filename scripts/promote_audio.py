@@ -7,9 +7,10 @@
 
 audio-staging/approved.txt: one clip per line, written by the person who listened:
     he/814f82ef.mp3<TAB>reviewer<TAB>optional note
+A clip with several candidate takes (phonemes/s~1.mp3, ~2, ~3) ships the listed one as phonemes/s.mp3.
 Only listed takes ship. A take is never approved because it was generated or decoded without errors.
 """
-import argparse, datetime, json, shutil, sys
+import argparse, datetime, json, re, shutil, sys
 
 from audio_lib import ARCHIVE, LEDGER, OUT, STAGE, load_ledger, save_ledger, sha256, write_manifest
 
@@ -20,6 +21,10 @@ def approved() -> list[list[str]]:
         return []
     rows = [l.split('\t') for l in p.read_text(encoding='utf-8').splitlines() if l.strip() and not l.startswith('#')]
     return [[c.strip() for c in r] for r in rows]
+
+
+def clip_of(take: str) -> str:
+    return re.sub(r'~\d+(?=\.mp3$)', '', take)
 
 
 def promote(dry: bool) -> int:
@@ -38,7 +43,9 @@ def promote(dry: bool) -> int:
     stamp = datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
     dest = ARCHIVE / stamp
     print(f'{"would ship" if dry else "shipping"} {len(rows)} takes; replaced clips go to {dest.relative_to(OUT.parents[1])}')
-    for r in rows: print(f'  {r[0]}  ({"replaces a clip" if (OUT / r[0]).exists() else "new"}) {takes[r[0]]["display"]}')
+    if len({clip_of(r[0]) for r in rows}) < len(rows):
+        print('not shipping anything: two approved takes for the same clip'); return 1
+    for r in rows: print(f'  {r[0]} -> {clip_of(r[0])}  ({"replaces a clip" if (OUT / clip_of(r[0])).exists() else "new"}) {takes[r[0]]["display"]}')
     if dry:
         return 0
     led = load_ledger()
@@ -48,19 +55,20 @@ def promote(dry: bool) -> int:
     added = []
     today = datetime.date.today().isoformat()
     for r in rows:
-        path, reviewer, note = r[0], r[1], (r[2] if len(r) > 2 else '')
+        take, reviewer, note = r[0], r[1], (r[2] if len(r) > 2 else '')
+        path = clip_of(take)
         if (OUT / path).exists():
             (dest / path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(OUT / path, dest / path)
         else:
             added.append(path)
         (OUT / path).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(STAGE / path, OUT / path)
-        t = takes[path]
+        shutil.copy2(STAGE / take, OUT / path)
+        t = takes[take]
         led['clips'][path] = {'sha256': sha256(OUT / path), 'status': 'approved', 'reviewer': reviewer, 'note': note, 'approved': today,
-                              **{k: t[k] for k in ('display', 'input', 'voice', 'speed', 'engine', 'rules', 'fp', 'made')}}
-        (STAGE / path).unlink()
-        takes.pop(path)
+                              'take': take, **{k: t[k] for k in ('display', 'input', 'voice', 'speed', 'engine', 'rules', 'fp', 'made')}}
+        for other in [k for k in takes if clip_of(k) == path]:  # the chosen take and its unchosen siblings leave staging
+            (STAGE / other).unlink(missing_ok=True); takes.pop(other)
     (dest / 'added.json').write_text(json.dumps(added), encoding='utf-8')
     shutil.move(STAGE / 'approved.txt', dest / 'approved.txt')
     (STAGE / 'takes.json').write_text(json.dumps(takes, ensure_ascii=False, indent=1), encoding='utf-8')

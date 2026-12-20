@@ -23,6 +23,7 @@ import { BuildWord } from './steps/BuildWord'
 import { ReadMatch } from './steps/ReadMatch'
 import { SightMeet } from './steps/SightMeet'
 import { SightFind } from './steps/SightFind'
+import { WordPick } from './steps/WordPick'
 import { SentenceRead } from './steps/SentenceRead'
 import { SentenceBuild } from './steps/SentenceBuild'
 import { Story } from './steps/Story'
@@ -42,6 +43,7 @@ function renderStep(s: Step, api: StepApi): ReactElement {
     case 'read-match': return <ReadMatch step={s} api={api} />
     case 'sight-meet': return <SightMeet step={s} api={api} />
     case 'sight-find': return <SightFind step={s} api={api} />
+    case 'word-pick': return <WordPick step={s} api={api} />
     case 'sentence-read': return <SentenceRead step={s} api={api} />
     case 'sentence-build': return <SentenceBuild step={s} api={api} />
     case 'story': return <Story step={s} api={api} />
@@ -93,8 +95,11 @@ export function LessonPlayer({ lessonId, onExit, onDone }: { lessonId: string; o
     right: (skills, o = {}) => {
       if (!alive.current || finished.current) return
       const at = stepRef.current, ok = !missed.current
-      score.current.total++; if (ok) score.current.first++
-      skills.forEach((k) => answer(k, ok))
+      if (!o.free) {
+        score.current.total++; if (ok) score.current.first++
+        const how = !ok ? 'helped' : steps[at]?.check ? 'alone' : 'guided'
+        skills.forEach((k) => answer(k, how))
+      }
       missed.current = false
       sfx('good')
       const praise = PRAISE[Math.floor(Math.random() * PRAISE.length)]
@@ -108,6 +113,7 @@ export function LessonPlayer({ lessonId, onExit, onDone }: { lessonId: string; o
       sfx('oops'); setLine(hint); react('nod', 'thinking', 1800)
       return sayHe(hint, quiet)
     },
+    helped: () => { missed.current = true },
     pop: () => { sfx('pop'); react('nod', 'happy', 700) },
     next,
   }), [answer, next]) // eslint-disable-line react-hooks/exhaustive-deps

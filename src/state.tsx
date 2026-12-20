@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { migrate, newProfile, record, refreshNeeds, starsFor, today, weekKey, COINS, XP, type DB, type Profile, type ProfileId } from './model'
+import { migrate, newProfile, record, refreshNeeds, starsFor, today, weekKey, COINS, XP, type DB, type Evidence, type Profile, type ProfileId } from './model'
 import { setVolumes, sfx } from './audio'
 
 const KEY = 'my-english-pet-v2'
@@ -20,7 +20,7 @@ interface Ctx {
   mut: (fn: (p: Profile) => void) => void        // change her profile (saved automatically)
   mutDb: (fn: (d: DB) => void) => void
   select: (id: ProfileId | null) => void
-  answer: (skill: string, ok: boolean) => void   // record one answer for spaced repetition
+  answer: (skill: string, how: Evidence) => void   // record one answer (independent, guided or helped)
   finishLesson: (r: LessonResult) => { stars: 1 | 2 | 3; coins: number; xp: number; levelUp: boolean }
   earn: (coins: number, xp?: number) => void      // free play rewards
 }
@@ -35,7 +35,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const mut = useCallback((fn: (p: Profile) => void) => mutDb((d) => { const p = d.current && d.profiles[d.current]; if (p) fn(p) }), [mutDb])
   const p = db.current ? db.profiles[db.current] ?? null : null
   const select = useCallback((id: ProfileId | null) => mutDb((d) => { d.current = id; if (id) { const pr = (d.profiles[id] ??= newProfile(id)); refreshNeeds(pr) } }), [mutDb])
-  const answer = useCallback((skill: string, ok: boolean) => mut((pr) => record(pr, skill, ok)), [mut])
+  const answer = useCallback((skill: string, how: Evidence) => mut((pr) => record(pr, skill, how)), [mut])
   const earn = useCallback((coins: number, xp = 0) => { if (coins > 0) sfx('coin'); mut((pr) => { pr.coins += coins; pr.xp += xp }) }, [mut])
   const finishLesson = useCallback((r: LessonResult) => {
     const pct = r.total ? Math.round((r.firstTry / r.total) * 100) : 100
