@@ -394,7 +394,9 @@ def main() -> int:
         save_ledger(led); print(f'ledger: {len(clips)} clips recorded'); return 0
 
     missing = [j for j in jobs if j['path'] not in shipped]
-    stale = [j for j in jobs if j['path'] in shipped and clips.get(j['path'], {}).get('fp') not in (None, j['fp'])]
+    # letter names approved from gen_phonics.py takes have their own recipe; this script never re-records them
+    stale = [j for j in jobs if j['path'] in shipped and clips.get(j['path'], {}).get('rules') != 'phonics-1'
+             and clips.get(j['path'], {}).get('fp') not in (None, j['fp'])]
     orphans = [f for f in shipped if f not in by_path and not f.startswith('phonemes/')]
     print(f'{len(jobs)} clips wanted ({sum(j["kind"] == "he" for j in jobs)} Hebrew, {sum(j["kind"] == "en" for j in jobs)} English, '
           f'{sum(j["kind"] == "letter" for j in jobs)} letter names); {len(missing)} missing, {len(stale)} with a changed input, '
