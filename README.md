@@ -11,24 +11,32 @@ npm run build    # production build in dist/ (serve it over http, not file://)
 Use Chrome or Edge (best Hebrew and English speech voices). Tap once on the first screen to enable audio.
 
 ## Audio
-- Recorded voice: every Hebrew line is pre-generated as MP3 into `public/audio/` with [BlueTTS](https://github.com/maxmelichov/BlueTTS) (MIT), voice "maya"; every English word, phrase and letter name with BlueTTS voice "noa" (BlueV3 voices are LibriTTS-R speakers, CC BY 4.0). All clips are listed in `public/audio/manifest.json`. After changing or adding any Hebrew line or English word, regenerate (only new lines are created):
+- Recorded voice: Hebrew lines are MP3s in `public/audio/he/` made with [BlueTTS](https://github.com/maxmelichov/BlueTTS) (MIT), voice "maya"; English words, phrases and letter names use BlueTTS voice "noa" (BlueV3 voices are LibriTTS-R speakers, CC BY 4.0). Shipped clips are listed in `public/audio/manifest.json`, and `scripts/audio-ledger.json` records each clip's checksum, the exact input that made it and its review status.
+- New or changed lines never go straight into the app. The generator stages takes; a person listens; only approved takes ship:
   ```
   # once: BlueTTS next to this folder (or set BLUETTS_DIR), see its README
   cd ..; git clone https://github.com/maxmelichov/BlueTTS.git; cd BlueTTS; uv sync
   uv run python -c "from huggingface_hub import snapshot_download as d; d('notmax123/BlueV3-onnx', allow_patterns=['onnx/*', 'voices/*', 'frontend/*'], local_dir='bluev3_onnx')"
-  # once: in this folder
-  python -m venv .venv
-  .venv\Scripts\python -m pip install edge-tts
-  # every time
-  .venv\Scripts\python scripts\gen_audio.py
+  # every time (from this folder)
+  python scripts/gen_audio.py --dry-run      # what is missing or has a changed input
+  python scripts/gen_audio.py                # stage takes in audio-staging/ (public/audio is never touched)
+  python scripts/gen_audio.py --only he/814f82ef.mp3   # retake one clip
+  # listen to the takes in audio-staging/, then list the approved ones in audio-staging/approved.txt:
+  #   he/814f82ef.mp3<TAB>your name<TAB>optional note
+  python scripts/promote_audio.py --dry-run
+  python scripts/promote_audio.py            # ships them; replaced clips are kept in audio-archive/<time>/
+  python scripts/promote_audio.py --rollback <time>
   ```
-  Without BlueTTS, the script falls back to the edge-tts voices "Hila" and "Ava". `--force-he` regenerates all Hebrew lines, `--force-en` all English, `--force` everything.
-- Anything without a recording (e.g. a pet name typed by hand) falls back to browser speech synthesis.
-- Isolated phoneme recordings are NOT included. Until you add them, the game uses a synthesized fallback ("buh", "sss") that is only an approximation. Add them as `public/audio/phonemes/b.mp3` etc.; they are picked up automatically.
-- The optional "say it" step (turn on in settings) only records and plays back locally. Nothing is uploaded or graded.
+  BlueTTS is required; there is no automatic fallback. `--engine edge` uses the Microsoft voices "Hila"/"Ava" (needs `pip install edge-tts`) only when asked for, and it cannot read exact pronunciations (`ipa:` lines are left out). A take that fails its decode/level checks is reported and nothing ships. Generating or decoding cleanly never counts as approval.
+- `npm run audit` (also run in CI before every deploy) checks lesson IDs, 500 seeded builds of every lesson, saved-data migration fixtures, and that every shipped clip still matches its ledger checksum. `python scripts/gen_audio.py --check` checks the ledger and manifest from the generator side.
+- Anything without a recording (e.g. a line not approved yet) falls back to the device's speech voice; so does a clip that fails to load or stalls (after 6 seconds).
+- Isolated phoneme recordings (`public/audio/phonemes/<letter>.mp3`) are not included yet. Until they are, letter sounds use the device voice, which is only an approximation.
+- The optional "say it" step is off unless an adult turns it on in settings. It records and plays back locally only; nothing is uploaded, kept or graded, and the microphone is released when the step ends.
+- The release before this pipeline is tagged `audio-baseline-84c5a1e` (all 1,027 clips and the manifest) for rollback.
 
 ## Layout
 - `src/content.ts` letters (phonics order), words, sight words, sentences, stories, vocabulary, shop items: add content here
+- `src/voice-lines.ts` Hebrew lines built from templates (greetings with the bunny's name); every variant gets a recording
 - `src/curriculum.ts` the lesson path (letters, words, sight words, sentences, stories) and its step types
 - `src/model.ts`, `src/state.tsx` two profiles, progress, stars, streak, coins, bunny level, spaced repetition
 - `src/learn/` path map, lesson player and one component per step type (`steps/`)

@@ -22,7 +22,7 @@ export interface Profile {
   seen: string[]                                           // one-time intros already shown (tips, unlock messages)
   created: number
 }
-export interface Settings { narr: number; music: number; sfx: number; mic: boolean }
+export interface Settings { narr: number; music: number; sfx: number; mic: boolean; micChosen?: boolean } // micChosen: an adult switched the mic step on or off
 export interface DB { v: 2; profiles: Partial<Record<ProfileId, Profile>>; settings: Settings; current: ProfileId | null; team: { week: string; done: Record<ProfileId, number>; claimed: boolean } }
 
 export const DAY = 864e5
@@ -37,7 +37,29 @@ export function newProfile(id: ProfileId): Profile {
     lessons: {}, skills: {}, days: [], todayLessons: {}, seen: [], created: Date.now(),
   }
 }
-export const newDB = (): DB => ({ v: 2, profiles: {}, settings: { narr: 1, music: 0.25, sfx: 0.7, mic: true }, current: null, team: { week: weekKey(), done: { coral: 0, shanel: 0 }, claimed: false } })
+export const newDB = (): DB => ({ v: 2, profiles: {}, settings: { narr: 1, music: 0.25, sfx: 0.7, mic: false }, current: null, team: { week: weekKey(), done: { coral: 0, shanel: 0 }, claimed: false } })
+
+/** Read saved data (the raw localStorage string) into a current DB. Pure and idempotent, so scripts/audit.ts can test it.
+ *  Fills defaults that newer versions added, at every level, without touching anything the child earned.
+ *  Unreadable data is reported (ok: false) so the caller can keep a copy before starting fresh. */
+export function migrate(raw: string | null, now = Date.now()): { db: DB; ok: boolean } {
+  if (!raw) return { db: newDB(), ok: true }
+  let d: DB
+  try { d = JSON.parse(raw) as DB } catch { return { db: newDB(), ok: false } }
+  if (!d || typeof d !== 'object' || d.v !== 2) return { db: newDB(), ok: false }
+  const base = newDB()
+  const out: DB = { ...base, ...d, settings: { ...base.settings, ...(d.settings ?? {}) }, team: { ...base.team, ...(d.team ?? {}), done: { ...base.team.done, ...(d.team?.done ?? {}) } }, profiles: {} }
+  // The mic step used to default on. It is opt-in now: keep it only if an adult chose it in settings.
+  if (!out.settings.micChosen) out.settings.mic = false
+  if (out.team.week !== weekKey(new Date(now))) out.team = base.team
+  for (const [id, p] of Object.entries(d.profiles ?? {}) as [ProfileId, Profile | undefined][]) {
+    if (!p || (id !== 'coral' && id !== 'shanel')) continue
+    const f = newProfile(id)
+    out.profiles[id] = { ...f, ...p, id, bunny: { ...f.bunny, ...p.bunny }, needs: { ...f.needs, ...p.needs }, home: { ...f.home, ...p.home } }
+  }
+  if (out.current && !out.profiles[out.current]) out.current = null
+  return { db: out, ok: true }
+}
 
 // ---------- skills (spaced repetition: right answers push the next review further away) ----------
 const INTERVALS = [0, 0.02, 1, 2, 4, 8, 16] // days

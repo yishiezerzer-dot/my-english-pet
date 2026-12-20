@@ -1,0 +1,130 @@
+{
+ "letter-s": [
+  {
+   "t": "meet-letter",
+   "l": "s"
+  },
+  {
+   "t": "sound-hunt",
+   "l": "s"
+  },
+  {
+   "t": "trace",
+   "l": "s",
+   "upper": false
+  },
+  {
+   "t": "find-letter",
+   "l": "s",
+   "by": "sound",
+   "pool": [
+    "s",
+    "m",
+    "t"
+   ]
+  },
+  {
+   "t": "trace",
+   "l": "s",
+   "upper": true
+  },
+  {
+   "t": "find-letter",
+   "l": "s",
+   "by": "name",
+   "pool": [
+    "a",
+    "t",
+    "o",
+    "s"
+   ]
+  },
+  {
+   "t": "match-case",
+   "letters": [
+    "s"
+   ]
+  },
+  {
+   "t": "say-it",
+   "en": "sun"
+  }
+ ],
+ "words-1": [
+  {
+   "t": "blend",
+   "w": "tap"
+  },
+  {
+   "t": "build-word",
+   "w": "tap",
+   "pool": [
+    "t",
+    "p",
+    "a",
+    "s"
+   ]
+  },
+  {
+   "t": "read-match",
+   "w": "tap",
+   "choices": [
+    "at",
+    "tap",
+    "sat"
+   ]
+  },
+  {
+   "t": "blend",
+   "w": "at"
+  },
+  {
+   "t": "read-match",
+   "w": "at",
+   "choices": [
+    "tap",
+    "pat",
+    "at"
+   ]
+  },
+  {
+   "t": "blend",
+   "w": "pat"
+  },
+  {
+   "t": "build-word",
+   "w": "pat",
+   "pool": [
+    "t",
+    "p",
+    "a"
+   ]
+  },
+  {
+   "t": "read-match",
+   "w": "pat",
+   "choices": [
+    "sat",
+    "tap",
+    "pat"
+   ]
+  },
+  {
+   "t": "blend",
+   "w": "sat"
+  },
+  {
+   "t": "read-match",
+   "w": "sat",
+   "choices": [
+    "tap",
+    "pat",
+    "sat"
+   ]
+  },
+  {
+   "t": "say-it",
+   "en": "tap"
+  }
+ ]
+}

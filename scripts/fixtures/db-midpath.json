@@ -1,0 +1,145 @@
+{
+ "v": 2,
+ "profiles": {
+  "coral": {
+   "id": "coral",
+   "adopted": true,
+   "bunny": {
+    "name": "לוּלוּ",
+    "color": "#f3d1d6",
+    "worn": [
+     "bow",
+     "scarf"
+    ]
+   },
+   "needs": {
+    "hunger": 62,
+    "fun": 55,
+    "clean": 71,
+    "energy": 66,
+    "t": 1797607800000
+   },
+   "coins": 57,
+   "xp": 140,
+   "inv": {
+    "carrot": 2,
+    "lettuce": 0,
+    "water": 1,
+    "ball": 1,
+    "bow": 1,
+    "scarf": 1,
+    "rug": 1
+   },
+   "home": {
+    "placed": [
+     "rug"
+    ],
+    "wall": "mint"
+   },
+   "lessons": {
+    "letter-s": {
+     "stars": 3,
+     "plays": 2,
+     "best": 100
+    },
+    "letter-a": {
+     "stars": 2,
+     "plays": 1,
+     "best": 80
+    },
+    "letter-t": {
+     "stars": 3,
+     "plays": 1,
+     "best": 92
+    },
+    "letter-p": {
+     "stars": 1,
+     "plays": 1,
+     "best": 50
+    }
+   },
+   "skills": {
+    "letter:s": {
+     "ok": 4,
+     "miss": 0,
+     "streak": 4,
+     "box": 4,
+     "due": 1797953400000,
+     "last": 1797607800000
+    },
+    "sound:p": {
+     "ok": 1,
+     "miss": 2,
+     "streak": 0,
+     "box": 0,
+     "due": 1797607800000,
+     "last": 1797607800000
+    }
+   },
+   "days": [
+    "2026-12-16",
+    "2026-12-17",
+    "2026-12-18"
+   ],
+   "todayLessons": {
+    "2026-12-16": 1,
+    "2026-12-17": 2,
+    "2026-12-18": 1
+   },
+   "seen": [
+    "tip-map",
+    "unlock-shop"
+   ],
+   "created": 1797256800000
+  },
+  "shanel": {
+   "id": "shanel",
+   "adopted": false,
+   "bunny": {
+    "name": "",
+    "color": "#fbf6ee",
+    "worn": []
+   },
+   "needs": {
+    "hunger": 70,
+    "fun": 70,
+    "clean": 80,
+    "energy": 80,
+    "t": 1797609600000
+   },
+   "coins": 10,
+   "xp": 0,
+   "inv": {
+    "carrot": 1,
+    "lettuce": 1,
+    "water": 1,
+    "ball": 1
+   },
+   "home": {
+    "placed": [],
+    "wall": "cream"
+   },
+   "lessons": {},
+   "skills": {},
+   "days": [],
+   "todayLessons": {},
+   "seen": [],
+   "created": 1797609600000
+  }
+ },
+ "settings": {
+  "narr": 0.8,
+  "music": 0.1,
+  "sfx": 0.5,
+  "mic": true
+ },
+ "current": "coral",
+ "team": {
+  "week": "2026-12-20",
+  "done": {
+   "coral": 4,
+   "shanel": 0
+  },
+  "claimed": false
+ }
+}

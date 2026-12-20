@@ -1,5 +1,5 @@
 // Build the word: hear it, then tap the letter tiles in order to fill the slots.
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { picId } from '../../content'
 import { sayEn, sayLetterSound } from '../../audio'
 import { SpeakBtn } from '../../kit'
@@ -12,6 +12,7 @@ export function BuildWord({ step, api }: StepProps<{ t: 'build-word'; w: string;
   const tiles = useMemo(() => shuffle([...w.split(''), ...shuffle(step.pool.filter((c) => !w.includes(c))).slice(0, 2)].map((c, id) => ({ c, id }))), []) // eslint-disable-line react-hooks/exhaustive-deps
   const [used, setUsed] = useState<number[]>([])
   const [bad, setBad] = useState(-1)
+  const taps = useRef(0)
   const filled = used.length
   const done = filled === w.length
   const play = () => sayEn(w)
@@ -21,13 +22,15 @@ export function BuildWord({ step, api }: StepProps<{ t: 'build-word'; w: string;
   })
   const tap = (t: { c: string; id: number }) => {
     if (done || used.includes(t.id)) return
+    if (t.c === w[filled]) taps.current++ // a later tap cancels a pending hint
     if (t.c === w[filled]) {
       const u = [...used, t.id]; setUsed(u); setBad(-1)
       if (u.length === w.length) api.right([`word:${w}`], { say: play })
       else void sayLetterSound(t.c)
     } else {
       setBad(t.id)
-      void api.miss('כִּמְעַט! אֵיזוֹ אוֹת עוֹשָׂה אֶת הַצְּלִיל הַזֶּה?').then(() => sayLetterSound(w[filled]))
+      const n = ++taps.current, at = filled
+      void api.miss('כִּמְעַט! אֵיזוֹ אוֹת עוֹשָׂה אֶת הַצְּלִיל הַזֶּה?').then(() => { if (taps.current === n) void sayLetterSound(w[at]) })
     }
   }
   return (

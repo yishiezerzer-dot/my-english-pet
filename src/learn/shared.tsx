@@ -1,5 +1,5 @@
 // Shared pieces for lesson steps: the step API the player hands to every step, small hooks and helpers.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { sayEn, waitMs } from '../audio'
 import { Btn, En, Icon } from '../kit'
 
@@ -45,10 +45,13 @@ export async function readAloud(s: string, setLit: (i: number) => void, live: ()
 export function useChoice(target: string, api: StepApi, o: { skills: string[]; hint: string; onMiss?: () => void; sayRight?: () => Promise<void> }) {
   const [wrong, setWrong] = useState<string[]>([])
   const [won, setWon] = useState(false)
+  const wonRef = useRef(false), tries = useRef(0)
   const pick = (id: string) => {
-    if (won) return
-    if (id === target) { setWon(true); api.right(o.skills, { say: o.sayRight }) }
-    else { setWrong((w) => (w.includes(id) ? w : [...w, id])); void api.miss(o.hint).then(() => o.onMiss?.()) }
+    if (wonRef.current) return
+    const n = ++tries.current
+    if (id === target) { wonRef.current = true; setWon(true); api.right(o.skills, { say: o.sayRight }) }
+    // the follow-up cue (e.g. replaying the sound) only if nothing was tapped meanwhile: never over a later right answer
+    else { setWrong((w) => (w.includes(id) ? w : [...w, id])); void api.miss(o.hint).then(() => { if (!wonRef.current && tries.current === n) o.onMiss?.() }) }
   }
   const cls = (id: string) => (won ? (id === target ? 'right' : 'dim') : wrong.includes(id) ? 'wrong dim' : '')
   return { pick, cls, won }

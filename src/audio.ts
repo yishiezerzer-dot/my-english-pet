@@ -70,18 +70,29 @@ function silentWav(): string {
   v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44)
   let bin = ''; b.forEach((x) => (bin += String.fromCharCode(x))); return 'data:audio/wav;base64,' + btoa(bin)
 }
-function playUrl(url: string, my: number, rate = 1): Promise<void> {
+/** How a clip ended. 'failed' = missing/undecodable/stalled file (callers may fall back), 'cancelled' = a newer line took over. */
+export type PlayStatus = 'ended' | 'cancelled' | 'failed' | 'muted'
+const START_LIMIT = 6000 // ms for the file to load and start; a stalled network must not freeze a lesson
+function playUrl(url: string, my: number, rate = 1): Promise<PlayStatus> {
   return new Promise((res) => {
-    if (!enabled || vol.narr <= 0 || my !== token) return res()
+    if (!enabled || vol.narr <= 0) return res('muted')
+    if (my !== token) return res('cancelled')
     const a = player()
-    let t = 0, done = false
+    let t = 0, limit = 0, done = false
     // an interrupted clip must not pause or unhook the newer clip that now owns the shared element
-    const fin = () => { if (done) return; done = true; clearInterval(t); if (owner === my) { a.onended = null; a.onerror = null } res() }
+    const fin = (st: PlayStatus) => {
+      if (done) return; done = true; clearInterval(t); clearTimeout(limit)
+      if (owner === my) { a.onended = null; a.onerror = null; a.onplaying = null; if (st === 'failed') a.pause() }
+      res(st)
+    }
     owner = my
     a.pause(); a.src = url; a.defaultPlaybackRate = rate; a.playbackRate = rate; a.volume = Math.min(1, vol.narr)
-    a.onended = fin; a.onerror = fin
-    a.play().catch(fin)
-    t = window.setInterval(() => { if (my !== token) { if (owner === my) a.pause(); fin() } }, 100)
+    a.onended = () => fin('ended'); a.onerror = () => fin('failed')
+    // once playing, allow the clip's own length (+ slack for slow playback); before that, START_LIMIT
+    limit = window.setTimeout(() => fin('failed'), START_LIMIT)
+    a.onplaying = () => { clearTimeout(limit); const d = isFinite(a.duration) && a.duration > 0 ? a.duration : 20; limit = window.setTimeout(() => fin('failed'), (d / rate) * 1000 + 3000) }
+    a.play().catch(() => fin('failed'))
+    t = window.setInterval(() => { if (my !== token) { if (owner === my) a.pause(); fin('cancelled') } }, 100)
   })
 }
 
@@ -126,7 +137,8 @@ export async function sayHe(text: string, opts: { caption?: boolean } = {}) {
   if (opts.caption === true) { captionOwner = my; emit('caption', text) } // every screen already shows its line, so captions are opt-in
   duck(true)
   const f = await asset(`he/${heKey(text)}.mp3`)
-  if (f) await playUrl(f, my); else await utter(text, 'he-IL', 0.92, my)
+  if (my !== token) return
+  if (!f || (await playUrl(f, my)) === 'failed') await utter(text, 'he-IL', 0.92, my)
   if (my === token) duck(false)
   // clear our caption unless a newer line has put up its own
   setTimeout(() => { if (captionOwner === my) { captionOwner = 0; emit('caption', '') } }, my === token ? 1200 : 0)
@@ -134,7 +146,8 @@ export async function sayHe(text: string, opts: { caption?: boolean } = {}) {
 async function enPart(text: string, my: number, slow = false) {
   if (my !== token) return
   const w = await asset(`words/${text.toLowerCase().replace(/[^a-z]+/g, '-')}.mp3`)
-  if (w) return playUrl(w, my, slow ? 0.85 : 1) // stronger time-stretching sounds warbled on phones
+  if (my !== token) return
+  if (w && (await playUrl(w, my, slow ? 0.85 : 1)) !== 'failed') return // stronger time-stretching sounds warbled on phones
   return utter(text, 'en-US', slow || vol.slow ? 0.5 : 0.85, my)
 }
 export async function sayEn(text: string, slow = false) {
@@ -145,7 +158,8 @@ export async function sayLetterName(l: string) {
   const my = ++token; cancelTts()
   duck(true)
   const f = await asset(`letters/${l}.mp3`)
-  if (f) await playUrl(f, my); else await utter(LETTERS[l].name, 'en-US', 0.7, my)
+  if (my !== token) return
+  if (!f || (await playUrl(f, my)) === 'failed') await utter(LETTERS[l].name, 'en-US', 0.7, my)
   if (my === token) duck(false)
 }
 /** Isolated phoneme. Uses a real recording when present at /audio/phonemes/<l>.mp3; otherwise a respelled TTS fallback. */
@@ -237,16 +251,35 @@ function startMusic() {
 export function stopMusicForTests() { if (musicTimer) clearInterval(musicTimer) }
 
 // ---------- optional microphone: records locally, plays back locally, never uploaded or analysed ----------
-export async function recordAndPlayback(ms = 2500): Promise<boolean> {
+export type RecResult = 'played' | 'denied' | 'failed' | 'cancelled'
+/** Record up to `maxMs` (or until `stop` fires), then play it back once. Nothing leaves the device and nothing is judged.
+ *  `cancel` (skip, leaving the step) ends everything at once, also while the permission prompt is still open.
+ *  The microphone track is always released and the recording URL revoked, whatever happens. */
+export async function recordAndPlayback(o: { maxMs: number; cancel: AbortSignal; stop: AbortSignal; onRecording?: () => void }): Promise<RecResult> {
+  let stream: MediaStream | null = null, url = '', au: HTMLAudioElement | null = null
+  const aborted = (sig: AbortSignal) => new Promise<void>((r) => (sig.aborted ? r() : sig.addEventListener('abort', () => r(), { once: true })))
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }) }
+    catch (e) { return o.cancel.aborted ? 'cancelled' : (e as DOMException)?.name === 'NotAllowedError' ? 'denied' : 'failed' }
+    if (o.cancel.aborted) return 'cancelled' // the child skipped while the permission prompt was open
     const rec = new MediaRecorder(stream); const chunks: BlobPart[] = []
-    rec.ondataavailable = (e) => chunks.push(e.data)
-    const done = new Promise<void>((r) => (rec.onstop = () => r()))
-    rec.start(); await wait(ms); rec.stop(); await done
-    stream.getTracks().forEach((t) => t.stop())
-    const url = URL.createObjectURL(new Blob(chunks)); const au = new Audio(url)
-    await new Promise<void>((r) => { au.onended = () => r(); au.onerror = () => r(); au.play().catch(() => r()) })
-    URL.revokeObjectURL(url); return true
-  } catch { return false }
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data) }
+    const stopped = new Promise<void>((r) => { rec.onstop = () => r(); rec.onerror = () => r() })
+    rec.start(); o.onRecording?.()
+    await Promise.race([wait(o.maxMs), aborted(o.stop), aborted(o.cancel)])
+    if (rec.state !== 'inactive') rec.stop()
+    await Promise.race([stopped, wait(1500)])
+    stream.getTracks().forEach((t) => t.stop()); stream = null
+    if (o.cancel.aborted) return 'cancelled'
+    if (!chunks.length) return 'failed'
+    url = URL.createObjectURL(new Blob(chunks)); au = new Audio(url); au.volume = Math.min(1, vol.narr || 1)
+    const a = au
+    const played = new Promise<RecResult>((r) => { a.onended = () => r('played'); a.onerror = () => r('failed'); a.play().catch(() => r('failed')) })
+    return await Promise.race([played, aborted(o.cancel).then((): RecResult => 'cancelled'), wait(o.maxMs + 4000).then((): RecResult => 'failed')])
+  } catch { return o.cancel.aborted ? 'cancelled' : 'failed' }
+  finally {
+    stream?.getTracks().forEach((t) => t.stop())
+    if (au) { au.pause(); au.removeAttribute('src') }
+    if (url) URL.revokeObjectURL(url)
+  }
 }

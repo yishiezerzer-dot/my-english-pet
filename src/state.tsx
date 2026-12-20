@@ -1,25 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { newDB, newProfile, record, refreshNeeds, starsFor, today, weekKey, COINS, XP, type DB, type Profile, type ProfileId } from './model'
+import { migrate, newProfile, record, refreshNeeds, starsFor, today, weekKey, COINS, XP, type DB, type Profile, type ProfileId } from './model'
 import { setVolumes, sfx } from './audio'
 
 const KEY = 'my-english-pet-v2'
 function load(): DB {
-  try {
-    const raw = localStorage.getItem(KEY)
-    if (raw) {
-      const d = JSON.parse(raw) as DB
-      if (d?.v === 2) {
-        for (const p of Object.values(d.profiles)) if (p) { Object.assign(p, { ...newProfile(p.id), ...p }); refreshNeeds(p) }
-        if (d.team?.week !== weekKey()) d.team = newDB().team
-        if (d.current && !d.profiles[d.current]) d.current = null
-        return { ...newDB(), ...d }
-      }
-    }
-  } catch { /* unreadable: start fresh */ }
-  return newDB()
+  let raw: string | null = null
+  try { raw = localStorage.getItem(KEY) } catch { /* storage blocked: play without saving */ }
+  const { db, ok } = migrate(raw)
+  // Never lose a child's progress to a bad read: keep the unreadable copy before the fresh DB is saved over it.
+  if (!ok && raw) try { localStorage.setItem(`${KEY}-unreadable-${Date.now()}`, raw) } catch { /* */ }
+  for (const p of Object.values(db.profiles)) if (p) refreshNeeds(p)
+  return db
 }
 
-export interface LessonResult { lessonId: string; firstTry: number; total: number } // answers right on the first try / questions asked
+export interface LessonResult { lessonId: string; profileId: ProfileId; firstTry: number; total: number } // answers right on the first try / questions asked
 interface Ctx {
   db: DB
   p: Profile | null                              // the girl who is playing now
@@ -46,14 +40,15 @@ export function GameProvider({ children }: { children: ReactNode }) {
   const finishLesson = useCallback((r: LessonResult) => {
     const pct = r.total ? Math.round((r.firstTry / r.total) * 100) : 100
     const stars = starsFor(pct)
-    const prev = p?.lessons[r.lessonId]
+    const who = db.profiles[r.profileId]
+    const prev = who?.lessons[r.lessonId]
     const firstTime = !prev?.stars
     const coins = COINS.lesson + stars * COINS.perStar
     const xp = firstTime ? XP.lesson + stars * XP.perStar : Math.max(0, stars - (prev?.stars ?? 0)) * XP.perStar + 5
     const lvl = (x: number) => { let l = 1, need = 40, left = x; while (left >= need) { left -= need; l++; need += 25 } return l }
-    const levelUp = !!p && lvl(p.xp + xp) > lvl(p.xp)
+    const levelUp = !!who && lvl(who.xp + xp) > lvl(who.xp)
     mutDb((d) => {
-      const pr = d.current && d.profiles[d.current]; if (!pr) return
+      const pr = d.profiles[r.profileId]; if (!pr) return
       const L = (pr.lessons[r.lessonId] ??= { stars: 0, plays: 0, best: 0 })
       L.plays++; L.best = Math.max(L.best, pct); L.stars = Math.max(L.stars, stars) as 1 | 2 | 3
       pr.coins += coins; pr.xp += xp
@@ -64,7 +59,7 @@ export function GameProvider({ children }: { children: ReactNode }) {
       d.team.done[pr.id] = (d.team.done[pr.id] ?? 0) + 1
     })
     return { stars, coins, xp, levelUp }
-  }, [mutDb, p])
+  }, [mutDb, db])
   const v = useMemo(() => ({ db, p, mut, mutDb, select, answer, finishLesson, earn }), [db, p, mut, mutDb, select, answer, finishLesson, earn])
   return <C.Provider value={v}>{children}</C.Provider>
 }

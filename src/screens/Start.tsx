@@ -4,6 +4,7 @@ import { useGame } from '../state'
 import { Btn, Bar, Coin, Screen, He, Icon, IconBtn, ParentGate, Star, TopBar } from '../kit'
 import { Bunny } from '../art/Bunny'
 import { enableAudio, sayHe, sfx, confetti } from '../audio'
+import { adoptGreeting, hubGreeting } from '../voice-lines'
 import { BUNNY_COLORS, BUNNY_NAMES } from '../content'
 import { PATH } from '../curriculum'
 import { PROFILES, TEAM_GOAL, bunnyLevel, dailyDone, nextLessonIndex, streak, type ProfileId } from '../model'
@@ -48,7 +49,8 @@ export function ProfilePick({ onPick }: { onPick: () => void }) {
 }
 
 export function Adopt({ onDone }: { onDone: () => void }) {
-  const { mut } = useGame()
+  const { mut, p } = useGame()
+  const pid = p?.id
   const [color, setColor] = useState(BUNNY_COLORS[0])
   const [name, setName] = useState(BUNNY_NAMES[0])
   useEffect(() => { const t = setTimeout(() => sayHe('זוֹ הָאַרְנָבוֹנֶת שֶׁלָּךְ! הִיא תִּלְמַד אִתָּךְ אַנְגְּלִית. בַּחֲרִי לָהּ צֶבַע וְשֵׁם.'), 400); return () => clearTimeout(t) }, [])
@@ -67,7 +69,7 @@ export function Adopt({ onDone }: { onDone: () => void }) {
             {BUNNY_NAMES.map((n) => <button key={n} className={`name-chip ${n === name ? 'on' : ''}`} onClick={() => { sfx('tap'); setName(n); sayHe(n) }}>{n}</button>)}
           </div>
         </div>
-        <Btn size="big" tone="sage" onClick={() => { mut((p) => { p.adopted = true; p.bunny.color = color; p.bunny.name = name }); confetti(); sayHe(`שָׁלוֹם! אֲנִי ${name}. בּוֹאִי נִלְמַד יַחַד!`); onDone() }}>
+        <Btn size="big" tone="sage" onClick={() => { if (pid) welcomeNext = { id: pid, name }; mut((p) => { p.adopted = true; p.bunny.color = color; p.bunny.name = name }); confetti(); onDone() }}>
           <Icon n="heart" size={26} /> זוֹ הִיא!
         </Btn>
       </div>
@@ -76,6 +78,8 @@ export function Adopt({ onDone }: { onDone: () => void }) {
 }
 
 let greeted: string | null = null // greet once per launch per girl
+/** Set by Adopt: the hub greets a just-adopted bunny with her adoption line (one complete welcome, then it clears). */
+let welcomeNext: { id: string; name: string } | null = null
 export function Hub({ onPath, onHome, onSettings, onSwitch }: { onPath: () => void; onHome: () => void; onSettings: () => void; onSwitch: () => void }) {
   const { p, db } = useGame()
   const pr = p!
@@ -84,8 +88,13 @@ export function Hub({ onPath, onHome, onSettings, onSwitch }: { onPath: () => vo
   const team = (db.team.done.coral ?? 0) + (db.team.done.shanel ?? 0)
   useEffect(() => {
     if (greeted === pr.id) return
-    greeted = pr.id
-    const t = setTimeout(() => sayHe(done ? `כָּל הַכָּבוֹד! סִיַּמְתְּ אֶת הַשִּׁעוּר שֶׁל הַיּוֹם. רוֹצָה לְשַׂחֵק אִתִּי?` : `שָׁלוֹם! אֲנִי ${pr.bunny.name}. בּוֹאִי נַעֲשֶׂה אֶת הַשִּׁעוּר שֶׁל הַיּוֹם!`), 500)
+    // marked only when the greeting really starts: a quick remount (or React's dev double-run) must not swallow it
+    const t = setTimeout(() => {
+      greeted = pr.id
+      const fresh = welcomeNext?.id === pr.id ? welcomeNext.name : null
+      welcomeNext = null
+      void sayHe(fresh ? adoptGreeting(fresh) : hubGreeting(pr.bunny.name, done))
+    }, 500)
     return () => clearTimeout(t)
   }, [pr.id]) // eslint-disable-line
   return (
@@ -136,7 +145,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
               <input type="range" min={0} max={1} step={0.1} value={s[k]} onChange={(e) => set(k, +e.target.value)} style={{ width: 160 }} /></label>
           ))}
           <label className="row"><span className="grow">שָׁלָב "תַּגִּידִי בְּקוֹל" (מִיקְרוֹפוֹן)</span>
-            <input type="checkbox" checked={s.mic} onChange={(e) => mutDb((d) => { d.settings.mic = e.target.checked })} style={{ width: 26, height: 26 }} /></label>
+            <input type="checkbox" checked={s.mic} onChange={(e) => mutDb((d) => { d.settings.mic = e.target.checked; d.settings.micChosen = true })} style={{ width: 26, height: 26 }} /></label>
         </div>
         <div className="sheet col">
           <span className="he-title" style={{ fontSize: 22 }}>לְהַתְחִיל מֵחָדָשׁ</span>

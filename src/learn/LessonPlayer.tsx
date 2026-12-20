@@ -66,24 +66,32 @@ export function LessonPlayer({ lessonId, onExit, onDone }: { lessonId: string; o
   const missed = useRef(false)
   const stepRef = useRef(0)
   const animT = useRef<number | undefined>(undefined)
-  useEffect(() => () => { clearTimeout(animT.current); stopSpeaking() }, [])
+  // Session guards: delayed callbacks (praise -> next step) must not act after the child left the lesson,
+  // switched profile or already finished, and the reward goes to the girl who played it.
+  const alive = useRef(true)
+  const finished = useRef(false)
+  const pid = useRef(p?.id)
+  useEffect(() => { alive.current = true; return () => { alive.current = false; clearTimeout(animT.current); stopSpeaking() } }, [])
 
   const react = (a: Anim, m: Mood, ms = 1400) => {
     setAnim(a); setMood(m); clearTimeout(animT.current)
     animT.current = window.setTimeout(() => { setAnim('idle'); setMood('happy') }, ms)
   }
   const next = useCallback(() => {
+    if (!alive.current || finished.current || !pid.current) return
     const at = stepRef.current
     missed.current = false
     if (at + 1 < steps.length) { stepRef.current = at + 1; setI(at + 1); setAnim('idle'); setMood('happy'); return }
     stepRef.current = steps.length
-    const r = finishLesson({ lessonId, firstTry: score.current.first, total: score.current.total })
+    finished.current = true
+    const r = finishLesson({ lessonId, profileId: pid.current, firstTry: score.current.first, total: score.current.total })
     setResult(r)
   }, [steps.length, finishLesson, lessonId])
 
   const api: StepApi = useMemo(() => ({
     say: (he) => { setLine(he); return sayHe(he, quiet) },
     right: (skills, o = {}) => {
+      if (!alive.current || finished.current) return
       const at = stepRef.current, ok = !missed.current
       score.current.total++; if (ok) score.current.first++
       skills.forEach((k) => answer(k, ok))
@@ -92,9 +100,10 @@ export function LessonPlayer({ lessonId, onExit, onDone }: { lessonId: string; o
       const praise = PRAISE[Math.floor(Math.random() * PRAISE.length)]
       setLine(praise); react('cheer', 'excited')
       const talk = o.say ? o.say() : sayHe(praise, quiet)
-      if (!o.stay) void Promise.all([talk, waitMs(1300)]).then(() => waitMs(350)).then(() => { if (stepRef.current === at) next() })
+      if (!o.stay) void Promise.all([talk, waitMs(1300)]).then(() => waitMs(350)).then(() => { if (alive.current && stepRef.current === at) next() })
     },
     miss: (hint) => {
+      if (!alive.current || finished.current) return Promise.resolve()
       missed.current = true
       sfx('oops'); setLine(hint); react('nod', 'thinking', 1800)
       return sayHe(hint, quiet)

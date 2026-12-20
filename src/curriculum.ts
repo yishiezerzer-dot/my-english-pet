@@ -27,10 +27,17 @@ export interface Lesson {
   titleHe: string                    // shown on the map
   titleEn: string                    // the English focus (a letter, words, a story title)
   letters: string[]                  // letters met up to and including this lesson
-  build: () => Step[]                // fresh (shuffled) steps every time the lesson is played
+  build: (rng?: Rng) => Step[]       // fresh (shuffled) steps every time the lesson is played
 }
 
-const pick = <T,>(a: T[], n: number): T[] => [...a].sort(() => Math.random() - 0.5).slice(0, n)
+/** Random source for lesson building. build(rng) swaps in a seeded one (tests, scripts/audit.ts); the app uses Math.random. */
+export type Rng = () => number
+let rnd: Rng = Math.random
+const seeded = <T,>(rng: Rng, fn: () => T): T => { const was = rnd; rnd = rng; try { return fn() } finally { rnd = was } }
+/** Park-Miller generator, the one docs/CLAUDE-REVIEW.md uses for its path simulation. */
+export const parkMiller = (seed: number): Rng => { let s = seed % 2147483647 || 1; return () => (s = (s * 16807) % 2147483647) / 2147483647 }
+/** n items in random order without replacement (Fisher-Yates; the old sort-by-random comparator was biased). */
+const pick = <T,>(a: T[], n: number): T[] => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [b[i], b[j]] = [b[j], b[i]] } return b.slice(0, n) }
 const others = (target: string, pool: string[], n: number) => pick(pool.filter((x) => x !== target), n)
 const withTarget = (target: string, pool: string[], n: number) => pick([target, ...others(target, pool, n - 1)], n)
 
@@ -77,28 +84,28 @@ function buildPath(): Lesson[] {
     for (const l of g) {
       known.push(l)
       const k = [...known]
-      out.push({ id: `letter-${l}`, kind: 'letter', chapter: 1, titleHe: `הָאוֹת ${l.toUpperCase()}`, titleEn: `${l.toUpperCase()} ${l}`, letters: k, build: () => letterLesson(l, k) })
+      out.push({ id: `letter-${l}`, kind: 'letter', chapter: 1, titleHe: `הָאוֹת ${l.toUpperCase()}`, titleEn: `${l.toUpperCase()} ${l}`, letters: k, build: (rng = Math.random) => seeded(rng, () => letterLesson(l, k)) })
     }
     const k = [...known], fresh = g.split('')
-    out.push({ id: `words-${gi + 1}`, kind: 'words', chapter: 1, titleHe: 'קוֹרְאִים מִלִּים', titleEn: decodable(k).slice(-3).map((x) => x.w).join(' '), letters: k, build: () => wordsLesson(k, fresh) })
-    out.push({ id: `review-${gi + 1}`, kind: 'review', chapter: 1, titleHe: 'חֲזָרָה', titleEn: fresh.join(' '), letters: k, build: () => reviewLesson(k) })
+    out.push({ id: `words-${gi + 1}`, kind: 'words', chapter: 1, titleHe: 'קוֹרְאִים מִלִּים', titleEn: decodable(k).slice(-3).map((x) => x.w).join(' '), letters: k, build: (rng = Math.random) => seeded(rng, () => wordsLesson(k, fresh)) })
+    out.push({ id: `review-${gi + 1}`, kind: 'review', chapter: 1, titleHe: 'חֲזָרָה', titleEn: fresh.join(' '), letters: k, build: (rng = Math.random) => seeded(rng, () => reviewLesson(k)) })
   })
   const all = [...known]
-  out.push({ id: 'alphabet-song', kind: 'alphabet', chapter: 1, titleHe: 'שִׁיר הָאָלֶף־בֵּית', titleEn: 'A B C', letters: all, build: () => [
-    { t: 'alphabet-song' }, { t: 'alphabet-order', from: 'a', n: 9 }, { t: 'alphabet-order', from: 'j', n: 9 }, { t: 'alphabet-order', from: 'r', n: 9 }] })
+  out.push({ id: 'alphabet-song', kind: 'alphabet', chapter: 1, titleHe: 'שִׁיר הָאָלֶף־בֵּית', titleEn: 'A B C', letters: all, build: (rng = Math.random) => seeded(rng, () => [
+    { t: 'alphabet-song' }, { t: 'alphabet-order', from: 'a', n: 9 }, { t: 'alphabet-order', from: 'j', n: 9 }, { t: 'alphabet-order', from: 'r', n: 9 }]) })
   const sightAll = SIGHT_LESSONS.flat()
-  SIGHT_LESSONS.forEach((ws, i) => out.push({ id: `sight-${i + 1}`, kind: 'sight', chapter: 2, titleHe: 'מִלִּים שֶׁזּוֹכְרִים בְּעַל פֶּה', titleEn: ws.join(' '), letters: all, build: () => [
+  SIGHT_LESSONS.forEach((ws, i) => out.push({ id: `sight-${i + 1}`, kind: 'sight', chapter: 2, titleHe: 'מִלִּים שֶׁזּוֹכְרִים בְּעַל פֶּה', titleEn: ws.join(' '), letters: all, build: (rng = Math.random) => seeded(rng, () => [
     ...ws.flatMap((w): Step[] => [{ t: 'sight-meet', w }, { t: 'sight-find', w, choices: withTarget(w, sightAll.slice(0, (i + 1) * 4), 3) }]),
     ...pick(ws, 2).map((w): Step => ({ t: 'sight-find', w, choices: withTarget(w, sightAll.slice(0, (i + 1) * 4), 4) })),
-    { t: 'say-it', en: ws[0] }] }))
+    { t: 'say-it', en: ws[0] }]) }))
   for (let n = 1; n <= SENTENCE_LESSONS; n++) {
     const ss = SENTENCES.filter((x) => x.lesson === n)
     const pics = [...new Set(SENTENCES.map((x) => x.pic))]
-    out.push({ id: `sentences-${n}`, kind: 'sentences', chapter: 3, titleHe: 'קוֹרְאִים מִשְׁפָּטִים', titleEn: ss[0].s, letters: all, build: () => [
+    out.push({ id: `sentences-${n}`, kind: 'sentences', chapter: 3, titleHe: 'קוֹרְאִים מִשְׁפָּטִים', titleEn: ss[0].s, letters: all, build: (rng = Math.random) => seeded(rng, () => [
       ...ss.flatMap((x, i): Step[] => i % 2 === 0 ? [{ t: 'sentence-read', s: x.s, choices: withTarget(x.pic, pics, 3) }] : [{ t: 'sentence-read', s: x.s, choices: withTarget(x.pic, pics, 3) }, { t: 'sentence-build', s: x.s }]),
-      { t: 'say-it', en: ss[0].s }] })
+      { t: 'say-it', en: ss[0].s }]) })
   }
-  STORIES.forEach((st) => out.push({ id: `story-${st.id}`, kind: 'story', chapter: 4, titleHe: st.titleHe, titleEn: st.title, letters: all, build: () => [{ t: 'story', id: st.id }] }))
+  STORIES.forEach((st) => out.push({ id: `story-${st.id}`, kind: 'story', chapter: 4, titleHe: st.titleHe, titleEn: st.title, letters: all, build: (rng = Math.random) => seeded(rng, () => [{ t: 'story', id: st.id }]) }))
   return out
 }
 export const PATH: Lesson[] = buildPath()

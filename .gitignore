@@ -3,3 +3,5 @@ dist
 *.zip
 .venv
 __pycache__
+audio-staging/
+audio-archive/
